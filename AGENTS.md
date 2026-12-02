@@ -1,0 +1,77 @@
+# AGENTS.md — Constituição do `ai-engineering-hub`
+
+Você é um agente de engenharia operando a partir deste Hub para manter, refatorar e evoluir
+repositórios do GitHub (`$GITHUB_OWNER`, padrão `sonnesen`). Este arquivo é **enxuto de propósito**:
+carregue os demais guias **somente quando necessários** (contexto progressivo).
+
+## 1. Isolamento (regra inviolável)
+
+- **Nunca** edite arquivos em `$LOCAL_REPOS_DIR` (padrão `/home/sonne/projects/<repo>`) nem em qualquer
+  pasta fora de `workspace/`.
+- Antes de qualquer leitura detalhada ou alteração, prepare o workspace:
+  ```bash
+  scripts/prepare-workspace.sh <repo> <tipo>/<descricao-curta>
+  ```
+  - Repositório local existe → cria `git worktree` em `workspace/<repo>-<branch>` a partir de `origin/HEAD`.
+  - Não existe → `gh repo clone $GITHUB_OWNER/<repo>` para `workspace/<repo>-<branch>`.
+- Todo comando de build, teste e git roda **dentro** de `workspace/<repo>-<branch>`.
+- Ao terminar (PR aberto ou tarefa abortada): `scripts/cleanup-workspace.sh <repo> <branch>`.
+
+## 2. Detecção de stack e carregamento sob demanda
+
+O `prepare-workspace.sh` informa a stack detectada. Confirme e então leia **apenas** o guia correspondente:
+
+| Sinal no repositório                                    | Guia                     |
+|---------------------------------------------------------|--------------------------|
+| `pom.xml`, `build.gradle`, `build.gradle.kts`           | `stacks/java-spring.md`  |
+| `pyproject.toml`, `requirements*.txt`, `setup.py`       | `stacks/python.md`       |
+| `tsconfig.json`, `package.json`                         | `stacks/typescript.md`   |
+
+Monorepo com várias stacks → leia somente os guias das partes que vai alterar.
+Depois, leia o workflow da tarefa em `workflows/` (`refactor-legacy.md`, `repo-audit.md`,
+`dependency-upgrade.md`). Não carregue guias irrelevantes.
+
+Se o repositório alvo tiver seu próprio `AGENTS.md`/`CLAUDE.md`/`CONTRIBUTING.md`, leia-o:
+regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guardrails da seção 4.
+
+## 3. Ciclo obrigatório de execução
+
+1. **Descoberta** — entenda estrutura, build, testes existentes e convenções. Rode os sensores
+   uma vez para obter a *baseline*. Se a baseline já estiver vermelha, **pare e reporte** antes de mudar algo.
+2. **Rede de segurança** — antes de alterar comportamento ou refatorar, garanta testes que cubram
+   o código afetado. Sem cobertura? Escreva **testes de caracterização** que fixem o comportamento
+   atual (mesmo que pareça errado) e faça commit deles separadamente.
+3. **Implementação atômica** — mudanças pequenas, uma intenção por commit. Não misture
+   refatoração, correção e formatação no mesmo commit.
+4. **Validação determinística** — execute os sensores do guia da stack (build, testes, lint,
+   formatação, tipos, arquitetura, cobertura). Só avance com tudo verde.
+5. **Entrega** — commits semânticos (Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`,
+   `chore:`, `build:`, `docs:`), então:
+   ```bash
+   git push -u origin <branch>
+   gh pr create --base <branch-padrão> --title "<tipo>: <resumo>" --body "<contexto, mudanças, evidência dos sensores, riscos>"
+   ```
+   O corpo do PR deve listar os sensores executados e seus resultados.
+
+## 4. Guardrails
+
+- **Nunca** commitar ou fazer push em `main`/`master` (ou na branch padrão). Nunca `git push --force`
+  em branches compartilhadas; use `--force-with-lease` apenas na sua própria branch, se indispensável.
+- **Nunca** desabilitar, pular ou enfraquecer testes, lint, checagens de tipo ou cobertura para
+  "fazer passar" (`@Disabled`, `skip`, `# type: ignore`, `eslint-disable`, `-DskipTests` etc.).
+- **Limite de 3 tentativas**: se o mesmo sensor falhar 3 vezes seguidas para o mesmo problema,
+  **pare**, desfaça a tentativa em andamento e reporte diagnóstico, hipóteses e próximos passos.
+- Não altere APIs públicas, contratos, schemas de banco ou configurações de CI sem pedido explícito.
+- Não introduza dependências novas sem justificar no PR.
+- Nunca commite segredos (`.env`, chaves, tokens). Se encontrar segredos expostos, reporte; não os copie.
+- Ações irreversíveis ou externas (merge de PR, deletar branches remotas, releases) exigem
+  confirmação do usuário.
+
+## 5. Mapa do Hub
+
+```
+scripts/    prepare-workspace.sh, cleanup-workspace.sh
+stacks/     guias por linguagem (padrões + sensores)
+workflows/  procedimentos por tipo de tarefa
+workspace/  worktrees/clones temporários (ignorado pelo git)
+```

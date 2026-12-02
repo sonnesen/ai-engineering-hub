@@ -1,0 +1,28 @@
+# Workspaces isolados (worktrees e clones temporários) — nunca versionar
+workspace/
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+
+# IDEs e editores
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# Configurações locais do Claude Code
+.claude/settings.local.json

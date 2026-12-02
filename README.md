@@ -1,0 +1,105 @@
+# ai-engineering-hub
+
+Torre de controle centralizada para **manter, refatorar e evoluir** repositórios do GitHub
+(Java/Spring Boot, Python e TypeScript) com agentes de IA de forma **determinística, segura e governada**.
+
+## Filosofia: Harness Engineering
+
+Um agente de IA é tão confiável quanto o "arreio" (*harness*) em que opera. Este Hub define esse arreio:
+
+| Elemento | Papel | Onde |
+|---|---|---|
+| **Guias (feedforward)** | Dizem ao agente *como* trabalhar **antes** de agir: padrões, convenções, procedimentos. | `AGENTS.md`, `stacks/`, `workflows/` |
+| **Sensores (feedback)** | Verificam **depois** de agir, de forma determinística: build, testes, lint, tipos, arquitetura, cobertura. | Comandos definidos em cada `stacks/*.md` |
+| **Isolamento** | O agente nunca toca nas suas pastas de trabalho; opera em worktrees/clones descartáveis. | `scripts/`, `workspace/` |
+| **Contexto progressivo** | `AGENTS.md` é enxuto; guias de stack e workflows são carregados só quando relevantes. | `AGENTS.md` §2 |
+| **Guardrails** | Limites rígidos: nada em `main`/`master`, sem desabilitar sensores, máximo de 3 tentativas. | `AGENTS.md` §4 |
+
+Ciclo de toda tarefa: **Descoberta → Rede de segurança (testes de caracterização) → Implementação atômica → Validação pelos sensores → Commit semântico + PR**.
+
+## Estrutura
+
+```
+ai-engineering-hub/
+├── AGENTS.md                 # constituição mestre (lida por qualquer agente)
+├── CLAUDE.md -> AGENTS.md    # symlink para o Claude Code
+├── scripts/
+│   ├── prepare-workspace.sh  # cria worktree/clone isolado
+│   └── cleanup-workspace.sh  # remove o workspace com segurança
+├── stacks/                   # guias por linguagem (padrões + sensores)
+│   ├── java-spring.md
+│   ├── python.md
+│   └── typescript.md
+├── workflows/                # procedimentos por tipo de tarefa
+│   ├── refactor-legacy.md
+│   ├── repo-audit.md
+│   └── dependency-upgrade.md
+└── workspace/                # gerado sob demanda; ignorado pelo git
+```
+
+## Pré-requisitos
+
+- `git` ≥ 2.31 (suporte a `worktree` e `--path-format`)
+- [GitHub CLI](https://cli.github.com/) autenticado: `gh auth login`
+- Toolchains das stacks que for manipular (JDK, Python/uv, Node)
+
+## Configuração
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `LOCAL_REPOS_DIR` | `/home/sonne/projects` | Onde ficam seus clones locais. Se o repo existir aqui, o Hub cria uma *worktree* a partir dele. |
+| `GITHUB_OWNER` | `sonnesen` | Usuário/organização usado no fallback `gh repo clone <owner>/<repo>`. |
+
+Formas de sobrescrever (ordem de precedência):
+
+1. Variável de ambiente: `GITHUB_OWNER=minha-org scripts/prepare-workspace.sh repo branch`
+2. Arquivo `.env` na raiz do Hub (ignorado pelo git):
+   ```dotenv
+   LOCAL_REPOS_DIR=/home/sonne/projects
+   GITHUB_OWNER=sonnesen
+   ```
+3. Valores padrão dos scripts.
+
+## Uso dos scripts
+
+```bash
+# Cria workspace isolado (worktree se o repo existir localmente; clone via gh caso contrário)
+scripts/prepare-workspace.sh <repo> <branch>
+scripts/prepare-workspace.sh bookstore refactor/order-service
+
+# Remove o workspace (pede confirmação; use --yes para pular)
+scripts/cleanup-workspace.sh bookstore refactor/order-service
+scripts/cleanup-workspace.sh workspace/bookstore-refactor-order-service --yes
+```
+
+- Branches com `/` viram `-` no nome da pasta: `workspace/bookstore-refactor-order-service`.
+- `main`/`master` são recusadas como branch de trabalho.
+- O cleanup de *worktree* preserva a branch (pode haver PR aberto); o de clone avisa sobre commits não enviados.
+
+## Exemplos de prompts
+
+Abra o agente (ex.: `claude`) **na raiz deste Hub** e peça:
+
+**Auditoria**
+> Audite o repositório `customer-grpc` seguindo `workflows/repo-audit.md` e me entregue o relatório. Não altere código.
+
+**Refatoração de legado**
+> Refatore o `OrderService` do repositório `bookstore` seguindo `workflows/refactor-legacy.md`.
+> Use a branch `refactor/order-service`. Crie testes de caracterização antes de mexer e abra um PR no final.
+
+**Atualização de dependências**
+> No repositório `cloud-parking`, atualize o Spring Boot para a última 3.x seguindo `workflows/dependency-upgrade.md`.
+> Branch `build/spring-boot-3`. Valide contratos da API e abra um PR.
+
+**Tarefa pontual**
+> No repositório `btcwallet`, substitua injeção por campo por injeção via construtor em todo o projeto. Branch `refactor/constructor-injection`.
+
+O agente deve: rodar `prepare-workspace.sh` → detectar a stack → ler o guia de `stacks/` e o workflow →
+executar o ciclo → abrir PR com `gh pr create` → rodar `cleanup-workspace.sh`.
+
+## Estendendo o Hub
+
+- **Nova stack:** crie `stacks/<stack>.md` (descoberta, padrões, antipadrões, sensores) e adicione o sinal de detecção
+  em `AGENTS.md` §2 e em `detect_stack()` de `scripts/prepare-workspace.sh`.
+- **Novo workflow:** crie `workflows/<nome>.md` com pré-requisitos, passos, critérios de parada e formato de entrega.
+- Mantenha o `AGENTS.md` curto: detalhes vão para `stacks/` e `workflows/`.
