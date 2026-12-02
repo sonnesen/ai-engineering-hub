@@ -1,7 +1,7 @@
 # ai-engineering-hub
 
 Torre de controle centralizada para **manter, refatorar e evoluir** repositórios do GitHub
-(Java/Spring Boot, Python e TypeScript) com agentes de IA de forma **determinística, segura e governada**.
+(Java com Spring Boot, Quarkus ou Micronaut, Python e TypeScript) com agentes de IA de forma **determinística, segura e governada**.
 
 ## Filosofia: Harness Engineering
 
@@ -26,8 +26,11 @@ ai-engineering-hub/
 ├── scripts/
 │   ├── prepare-workspace.sh  # cria worktree/clone isolado
 │   └── cleanup-workspace.sh  # remove o workspace com segurança
-├── stacks/                   # guias por linguagem (padrões + sensores)
+├── stacks/                   # guias por linguagem/framework (padrões + sensores)
+│   ├── java-core.md          # base obrigatória para qualquer projeto Java
 │   ├── java-spring.md
+│   ├── java-quarkus.md
+│   ├── java-micronaut.md
 │   ├── python.md
 │   └── typescript.md
 ├── workflows/                # procedimentos por tipo de tarefa
@@ -36,6 +39,20 @@ ai-engineering-hub/
 │   └── dependency-upgrade.md
 └── workspace/                # gerado sob demanda; ignorado pelo git
 ```
+
+## Stacks suportadas
+
+| Stack | Detecção | Guias carregados |
+|---|---|---|
+| Java (puro) | `pom.xml` / `build.gradle*` | `stacks/java-core.md` |
+| Java + Spring Boot | build contém `spring-boot` | `java-core.md` + `stacks/java-spring.md` |
+| Java + Quarkus | build contém `quarkus` | `java-core.md` + `stacks/java-quarkus.md` |
+| Java + Micronaut | build contém `micronaut` | `java-core.md` + `stacks/java-micronaut.md` |
+| Python | `pyproject.toml`, `requirements*.txt`, `setup.py`, `setup.cfg` | `stacks/python.md` |
+| TypeScript | `tsconfig.json`, `package.json` | `stacks/typescript.md` |
+
+O guia do framework Java **complementa** o `java-core.md` (que define os sensores base) e nunca o substitui.
+Anotações e bibliotecas de Spring, Quarkus e Micronaut não se misturam (guardrail em `AGENTS.md` §4).
 
 ## Pré-requisitos
 
