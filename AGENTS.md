@@ -39,6 +39,10 @@ O `prepare-workspace.sh` informa a stack detectada. Confirme e então leia **ape
 Nenhum deles → Java puro, só `java-core.md`. O `prepare-workspace.sh` já aplica essa regra e lista
 os guias; confirme no arquivo de build se a saída parecer incoerente.
 
+**Stack `desconhecida`** (ex.: monorepo sem arquivo de build na raiz): não presuma a stack nem siga
+sem guia. Localize os arquivos de build nas subpastas, aplique as tabelas acima a cada módulo e
+**confirme com o usuário** quais módulos serão alterados e quais guias carregar antes de prosseguir.
+
 Monorepo com várias stacks → leia somente os guias das partes que vai alterar.
 Depois, leia o workflow da tarefa em `workflows/` (`refactor-legacy.md`, `repo-audit.md`,
 `dependency-upgrade.md`). Não carregue guias irrelevantes.
