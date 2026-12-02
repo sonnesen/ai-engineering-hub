@@ -23,9 +23,21 @@ O `prepare-workspace.sh` informa a stack detectada. Confirme e então leia **ape
 
 | Sinal no repositório                                    | Guia                     |
 |---------------------------------------------------------|--------------------------|
-| `pom.xml`, `build.gradle`, `build.gradle.kts`           | `stacks/java-spring.md`  |
+| `pom.xml`, `build.gradle`, `build.gradle.kts`           | `stacks/java-core.md` (obrigatório) + guia do framework (abaixo) |
 | `pyproject.toml`, `requirements*.txt`, `setup.py`       | `stacks/python.md`       |
 | `tsconfig.json`, `package.json`                         | `stacks/typescript.md`   |
+
+**Java:** carregue sempre `stacks/java-core.md` e inspecione as dependências/plugins do arquivo de build
+(incluindo módulos filhos e `gradle/libs.versions.toml`) para escolher o guia do framework:
+
+| Arquivo de build contém | Carregar também            |
+|-------------------------|----------------------------|
+| `spring-boot`           | `stacks/java-spring.md`    |
+| `quarkus`               | `stacks/java-quarkus.md`   |
+| `micronaut`             | `stacks/java-micronaut.md` |
+
+Nenhum deles → Java puro, só `java-core.md`. O `prepare-workspace.sh` já aplica essa regra e lista
+os guias; confirme no arquivo de build se a saída parecer incoerente.
 
 Monorepo com várias stacks → leia somente os guias das partes que vai alterar.
 Depois, leia o workflow da tarefa em `workflows/` (`refactor-legacy.md`, `repo-audit.md`,
@@ -63,6 +75,8 @@ regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guar
   **pare**, desfaça a tentativa em andamento e reporte diagnóstico, hipóteses e próximos passos.
 - Não altere APIs públicas, contratos, schemas de banco ou configurações de CI sem pedido explícito.
 - Não introduza dependências novas sem justificar no PR.
+- Nunca misture anotações ou bibliotecas entre Spring, Quarkus e Micronaut (ex.: não usar `@Autowired`
+  em Quarkus/Micronaut ou `@Inject` onde o projeto padroniza construtor puro).
 - Nunca commite segredos (`.env`, chaves, tokens). Se encontrar segredos expostos, reporte; não os copie.
 - Ações irreversíveis ou externas (merge de PR, deletar branches remotas, releases) exigem
   confirmação do usuário.
@@ -71,7 +85,7 @@ regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guar
 
 ```
 scripts/    prepare-workspace.sh, cleanup-workspace.sh
-stacks/     guias por linguagem (padrões + sensores)
+stacks/     guias por linguagem/framework (padrões + sensores); Java = java-core + framework
 workflows/  procedimentos por tipo de tarefa
 workspace/  worktrees/clones temporários (ignorado pelo git)
 ```
