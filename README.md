@@ -54,6 +54,29 @@ ai-engineering-hub/
 O guia do framework Java **complementa** o `java-core.md` (que define os sensores base) e nunca o substitui.
 Anotações e bibliotecas de Spring, Quarkus e Micronaut não se misturam (guardrail em `AGENTS.md` §4).
 
+### Como a detecção funciona (`detect_stack()`)
+
+Ao final do `prepare-workspace.sh`, a função `detect_stack()` inspeciona o workspace e lista as stacks e os guias:
+
+```
+  Stack(s)    : java-core java-quarkus
+  Guias       :
+                .../stacks/java-core.md
+                .../stacks/java-quarkus.md
+```
+
+- **Sinal na raiz:** a stack é reconhecida pelos arquivos da tabela acima **na raiz** do repositório.
+- **Java:** com `pom.xml`/`build.gradle*` na raiz, sempre lista `java-core` e procura `spring-boot`, `quarkus`
+  e `micronaut` nos arquivos de build de todos os módulos (`pom.xml`, `build.gradle*`, `settings.gradle*`,
+  `gradle.properties`, `gradle/libs.versions.toml`), ignorando `target/`, `build/`, `.gradle/`, `.mvn/`,
+  `node_modules/` e `.git/`. Cada framework encontrado entra na lista.
+- **Várias stacks:** todas são listadas (ex.: `java-core java-spring typescript`); o agente lê só os guias
+  das partes que vai alterar.
+- **Nenhum sinal na raiz:** imprime `desconhecida` e um aviso, **sem interromper** o script; o workspace é
+  criado normalmente. Monorepos sem build na raiz caem aqui — o agente segue a regra de stack desconhecida
+  do `AGENTS.md` §2 e confirma os guias com o usuário.
+- A saída é uma **sugestão**: o agente confirma no arquivo de build se ela parecer incoerente.
+
 ## Pré-requisitos
 
 - `git` ≥ 2.31 (suporte a `worktree` e `--path-format`)
@@ -118,5 +141,7 @@ executar o ciclo → abrir PR com `gh pr create` → rodar `cleanup-workspace.sh
 
 - **Nova stack:** crie `stacks/<stack>.md` (descoberta, padrões, antipadrões, sensores) e adicione o sinal de detecção
   em `AGENTS.md` §2 e em `detect_stack()` de `scripts/prepare-workspace.sh`.
+- **Novo framework Java:** crie `stacks/java-<framework>.md` com `java-core.md` como pré-requisito, adicione a linha
+  na tabela Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/prepare-workspace.sh`.
 - **Novo workflow:** crie `workflows/<nome>.md` com pré-requisitos, passos, critérios de parada e formato de entrega.
 - Mantenha o `AGENTS.md` curto: detalhes vão para `stacks/` e `workflows/`.
