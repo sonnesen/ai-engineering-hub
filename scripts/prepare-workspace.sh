@@ -5,7 +5,9 @@
 # Estratégia híbrida:
 #   1. Se o repositório existe em $LOCAL_REPOS_DIR/<repo> (com .git), cria uma
 #      git worktree isolada em workspace/<repo>-<branch>, baseada em origin/HEAD.
-#      A pasta local do usuário NUNCA é alterada (apenas a worktree é registrada).
+#      Os arquivos, a branch em uso e o stash da pasta local não mudam, mas o
+#      repositório (.git) dela é atualizado: fetch --prune do origin, origin/HEAD
+#      (se ausente), a branch de trabalho e o registro da worktree. Veja o README.
 #   2. Caso contrário, clona o repositório do GitHub via `gh repo clone`
 #      para workspace/<repo>-<branch> e cria a branch de trabalho.
 #
@@ -135,7 +137,7 @@ source "$HUB_ROOT/scripts/lib/detect-stack.sh"
 # --- Modo 1: worktree a partir do repositório local --------------------------
 prepare_worktree() {
   log "Repositório local encontrado: $LOCAL_REPO"
-  log "Modo: git worktree (o diretório local do usuário não será alterado)."
+  log "Modo: git worktree (seus arquivos, branch atual e stash não mudam; o .git local recebe fetch, a branch e a worktree)."
 
   git -C "$LOCAL_REPO" remote get-url origin >/dev/null 2>&1 \
     || die "O repositório local não possui remote 'origin'."

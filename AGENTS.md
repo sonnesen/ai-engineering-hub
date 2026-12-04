@@ -13,6 +13,8 @@ carregue os demais guias **somente quando necessários** (contexto progressivo).
   scripts/prepare-workspace.sh <repo> <tipo>/<descricao-curta>
   ```
   - Repositório local existe → cria `git worktree` em `workspace/<repo>-<branch>` a partir de `origin/HEAD`.
+    Os arquivos do usuário não mudam, mas o `.git` local recebe `fetch --prune`, a branch e o registro
+    da worktree (detalhes no README). Não faça `git` direto na pasta local para "ajustar" isso.
   - Não existe → `gh repo clone $GITHUB_OWNER/<repo>` para `workspace/<repo>-<branch>`.
 - Todo comando de build, teste e git roda **dentro** de `workspace/<repo>-<branch>`.
 - Ao terminar (PR aberto ou tarefa abortada): `scripts/cleanup-workspace.sh <repo> <branch>`.
