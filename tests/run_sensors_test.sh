@@ -254,3 +254,137 @@ test_nome_do_log_sem_acentos() {
   local out; out="$(ls -d "$WS/.sensors/app/_raiz"/*)"
   assert_exists "$out/3-formatacao.log"
 }
+
+# --- Cobertura em % --------------------------------------------------------------
+pytest_cov_project() {  # pytest falso: FAKE_PASSED testes passando e FAKE_COV% de cobertura
+  setup_hub; put pyproject.toml '[project]
+dependencies = ["pytest", "pytest-cov"]'
+  fake_tool pytest 'echo "Name      Stmts   Miss  Cover"; echo "TOTAL       130     10  ${FAKE_COV:-92.31}%"
+echo "===== ${FAKE_PASSED:-2} passed in 0.1s ====="; exit "${FAKE_EXIT:-0}"'
+}
+last_run() { ls -d "$WS/.sensors/app/_raiz"/* | tail -1; }
+
+test_cobertura_do_pytest_cov() {
+  pytest_cov_project
+  sensors "$APP"
+  assert_eq 0 "$status"
+  assert_contains "$output" "| Testes + cobertura | \`pytest --cov --cov-report=term-missing\` | verde: 2 passando; 92,31% das linhas cobertas |"
+  assert_contains "$(cat "$(last_run)/resultados.tsv")" "passando=2 falhando=0 pulados=0 cobertura=92.31"
+}
+
+test_cobertura_do_vitest_usa_a_coluna_de_linhas() {
+  setup_hub; mkdir -p "$APP/node_modules"
+  put package.json '{"scripts": {"test": "vitest run --coverage"}}'
+  fake_tool npm 'printf "      Tests  4 passed (4)\n"
+printf "File       | %% Stmts | %% Branch | %% Funcs | %% Lines |\nAll files  |   90.1  |   50    |   100   |   88.5  |\n"'
+  sensors "$APP"
+  assert_eq 0 "$status"
+  assert_contains "$output" "verde: 4 passando; 88,5% das linhas cobertas"
+}
+
+test_cobertura_do_jacoco_soma_os_modulos_e_ignora_relatorio_antigo() {
+  setup_hub; put pom.xml '<artifactId>jacoco-maven-plugin</artifactId>'
+  put velho/target/site/jacoco/jacoco.xml '<report name="velho"><counter type="LINE" missed="1000" covered="0"/></report>'
+  touch -d '2020-01-01' "$APP/velho/target/site/jacoco/jacoco.xml"
+  fake_tool mvn 'case "$*" in
+  *jacoco:report*)
+    for m in a:20:80 b:10:10; do IFS=: read -r mod missed covered <<< "$m"
+      mkdir -p "$mod/target/site/jacoco"
+      printf "<?xml version=\"1.0\"?><!DOCTYPE report PUBLIC \"-//JACOCO//DTD Report 1.1//EN\" \"report.dtd\"><report name=\"%s\"><package name=\"p\"><counter type=\"LINE\" missed=\"999\" covered=\"1\"/></package><counter type=\"INSTRUCTION\" missed=\"1\" covered=\"1\"/><counter type=\"LINE\" missed=\"%s\" covered=\"%s\"/></report>" "$mod" "$missed" "$covered" > "$mod/target/site/jacoco/jacoco.xml"
+    done ;;
+  *verify*) echo "[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0" ;;
+esac'
+  sensors "$APP"
+  assert_eq 0 "$status"
+  # (80 + 10) / (20 + 80 + 10 + 10) = 75%; o relatório "velho" é de antes da execução.
+  assert_contains "$output" "| Cobertura | \`mvn -B jacoco:report\` | verde: 75,0% das linhas cobertas |"
+}
+
+test_jacoco_sem_xml_avisa() {
+  setup_hub; put build.gradle 'plugins { id "jacoco" }'
+  fake_tool gradle 'mkdir -p build/reports/jacoco/test/html; exit 0'
+  sensors "$APP"
+  assert_eq 0 "$status"
+  assert_contains "$output" "sem relatório XML/CSV do JaCoCo"
+  assert_contains "$output" "| Cobertura | \`gradle jacocoTestReport\` | verde |"
+}
+
+# --- Regressão em relação à baseline --------------------------------------------
+test_regressao_com_tudo_verde_retorna_3() {
+  pytest_cov_project
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_PASSED=5 FAKE_COV=90 "$SENSORS" "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_PASSED=4 FAKE_COV=85 "$SENSORS" "$APP" --baseline "$baseline"
+  assert_eq 3 "$status"
+  assert_contains "$output" "verde: 4 passando; 85% das linhas cobertas ⚠️ **regressão** (passando 5 → 4; cobertura 90,0% → 85,0%) |"
+  assert_contains "$output" "**Regressões em relação à baseline: 1**"
+  assert_contains "$output" "pior que a baseline"
+}
+
+test_sem_regressao_retorna_0() {
+  pytest_cov_project
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_PASSED=5 FAKE_COV=90 "$SENSORS" "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_PASSED=6 FAKE_COV=90.02 "$SENSORS" "$APP" --baseline "$baseline"
+  assert_eq 0 "$status"
+  [[ "$output" != *"regressão"* ]] || fail "não deveria marcar regressão: $output"
+}
+
+test_sensor_que_era_verde_e_falhou_marca_regressao() {
+  maven_project
+  sensors "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_CHECKSTYLE=1 "$SENSORS" "$APP" --baseline "$baseline"
+  assert_eq 1 "$status"
+  assert_contains "$output" "| Estilo | \`mvn -B checkstyle:check\` | verde | vermelho (saída 1) ⚠️ **regressão** (estava verde) |"
+}
+
+test_sensor_que_deixou_de_rodar_e_regressao() {
+  maven_project
+  sensors "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  printf 'Arquitetura\tmvn archunit\tverde\t3s\t\n' >> "$baseline/resultados.tsv"
+  put pom.xml '<project/>'  # o Checkstyle saiu do build
+  sensors "$APP" --baseline "$baseline"
+  assert_eq 3 "$status"
+  assert_contains "$output" "| Estilo | — | verde | não configurado (sem Checkstyle no build) ⚠️ **regressão** (sensor deixou de rodar) |"
+  assert_contains "$output" "| Arquitetura | — | verde | ausente ⚠️ **regressão** (sensor deixou de rodar) |"
+}
+
+test_baseline_antiga_sem_metricas_compara_pelo_texto() {
+  maven_project
+  local baseline="$TEST_TMP/antiga.tsv"
+  printf 'Build + testes\tmvn -B clean verify\tverde: 9 passando\t5s\n' > "$baseline"
+  sensors "$APP" --baseline "$baseline"
+  assert_eq 3 "$status"
+  assert_contains "$output" "(passando 9 → 6; pulados 0 → 1)"
+}
+
+test_mais_testes_pulados_e_regressao() {
+  setup_hub; put pyproject.toml '[project]
+dependencies = ["pytest"]'
+  fake_tool pytest 'echo "===== 5 passed${FAKE_SKIPPED:+, $FAKE_SKIPPED skipped} in 0.1s ====="'
+  sensors "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_SKIPPED=2 "$SENSORS" "$APP" --baseline "$baseline"
+  assert_eq 3 "$status"
+  assert_contains "$output" "verde: 5 passando, 2 pulados ⚠️ **regressão** (pulados 0 → 2) |"
+  assert_contains "$(cat "$(last_run)/regressoes.tsv")" "Testes	pulados 0 → 2"
+}
+
+test_baseline_antiga_sem_pulados_no_texto_conta_zero() {
+  maven_project  # o mvn falso imprime 1 pulado
+  local baseline="$TEST_TMP/antiga.tsv"
+  printf 'Build + testes\tmvn -B clean verify\tverde: 6 passando\t5s\n' > "$baseline"
+  sensors "$APP" --baseline "$baseline"
+  assert_contains "$output" "(pulados 0 → 1)"
+}
+
+test_sem_regressao_nao_grava_regressoes_tsv() {
+  maven_project
+  sensors "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  sensors "$APP" --baseline "$baseline"
+  assert_eq 0 "$status"
+  assert_not_exists "$(last_run)/regressoes.tsv"
+}

@@ -15,15 +15,25 @@
 #
 #   <pasta>       workspace ou módulo dentro dele (padrão: pasta atual); com --dry-run, qualquer pasta
 #   --baseline    pasta (ou resultados.tsv) de uma execução anterior: a tabela
-#                 ganha as colunas Baseline e Resultado
+#                 ganha as colunas Baseline e Resultado e marca as regressões
+#                 (sensor que era verde e não é mais, mais falhas, menos testes
+#                 passando, mais testes pulados, cobertura menor, sensor que deixou
+#                 de rodar), também gravadas em regressoes.tsv
 #   --dry-run     só mostra o plano, sem executar
 #   --timeout     limite por sensor, em minutos (padrão: 30)
 #
 # Resultados: workspace/.sensors/<workspace>/<módulo>/<data-hora>/
 #   resultados.tsv, resumo.md e um .log por sensor (removidos pelo cleanup-workspace.sh).
+#   resultados.tsv: sensor, comando, resultado, tempo e métricas
+#   ("passando=N falhando=N pulados=N cobertura=N.N", só as encontradas).
+#   regressoes.tsv (só com --baseline e regressão): sensor e motivos; o list-workspaces.sh o lê.
+#
+# Cobertura de linhas em %: relatório XML/CSV do JaCoCo (no Gradle, habilite reports.xml),
+# linha TOTAL do pytest-cov e linha "All files" do jest/vitest (com cobertura ligada).
 #
 # Saída: 0 se algum sensor rodou e todos ficaram verdes; 1 se algum falhou ou nenhum rodou;
-#        2 em erro de uso ou stack sem plano.
+#        2 em erro de uso ou stack sem plano; 3 se todos ficaram verdes, mas há regressão
+#        em relação à --baseline.
 # =============================================================================
 set -uo pipefail
 
@@ -213,7 +223,7 @@ log "Stack : $STACK"
 # --- Execução ----------------------------------------------------------------
 strip_ansi() { sed -E $'s/\x1b\\[[0-9;]*[A-Za-z]//g'; }
 
-# Resumo de testes a partir do log: "N passando, M falhando, K pulados" (melhor esforço).
+# Testes a partir do log: "<passando> <falhando> <pulados>" (vazio se não achou resumo; melhor esforço).
 test_counts() {
   local log_file="$1" line passed=0 failed=0 skipped=0 found=false
   local clean; clean="$(strip_ansi < "$log_file")"
@@ -236,6 +246,7 @@ test_counts() {
       line="$(grep -E '^# (pass|fail|skipped) [0-9]+' <<< "$clean" | sed -E 's/^# (pass|fail|skipped) ([0-9]+)/\2 \1/' | tr '\n' ' ')"
     fi
     [[ -n "$line" ]] || return 0
+    found=true
     local n word
     while read -r n word; do
       case "$word" in
@@ -245,11 +256,63 @@ test_counts() {
       esac
     done < <(grep -oE '[0-9]+ (passed|failed|errors?|skipped|todo|pass|fail)\b' <<< "$line")
   fi
-  local out="$passed passando"
-  [[ $failed -gt 0 ]] && out+=", $failed falhando"
-  [[ $skipped -gt 0 ]] && out+=", $skipped pulados"
-  printf '%s' "$out"
+  $found && printf '%s %s %s' "$passed" "$failed" "$skipped"
 }
+
+# Cobertura de linhas (%) impressa no log: pytest-cov ("TOTAL  120  10  92%") ou
+# jest/vitest ("All files |  85.71 |  66.6 |  100 |  85.71 |", 5º campo = % Lines).
+coverage_from_log() {
+  local clean line
+  clean="$(strip_ansi < "$1")"
+  line="$(grep -E '^TOTAL[[:space:]].*[0-9.]+%[[:space:]]*$' <<< "$clean" | tail -1)"
+  if [[ -n "$line" ]]; then
+    awk '{ v = $NF; sub(/%$/, "", v); print v }' <<< "$line"; return
+  fi
+  line="$(grep -E '^[[:space:]]*All files[[:space:]]*\|' <<< "$clean" | tail -1)"
+  [[ -n "$line" ]] && awk -F'|' '{ v = $5; gsub(/[[:space:]]/, "", v); if (v ~ /^[0-9.]+$/) print v }' <<< "$line"
+}
+
+# Cobertura de linhas (%) dos relatórios XML/CSV do JaCoCo gerados nesta execução (mais novos
+# que <marcador>). Relatório agregado, se houver; senão, soma os módulos.
+coverage_from_jacoco() {  # <pasta> <marcador>
+  python3 - "$1" "$2" <<'PY'
+import csv, os, sys
+import xml.etree.ElementTree as ET
+
+root, since = sys.argv[1], os.path.getmtime(sys.argv[2])
+reports = {}  # pasta -> arquivo (XML tem prioridade sobre CSV na mesma pasta)
+for dirpath, dirnames, filenames in os.walk(root):
+    dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", "src", ".gradle")]
+    if "jacoco" not in dirpath.lower():
+        continue
+    for f in filenames:
+        path = os.path.join(dirpath, f)
+        if f.endswith((".xml", ".csv")) and os.path.getmtime(path) >= since:
+            if dirpath not in reports or f.endswith(".xml"):
+                reports[dirpath] = path
+aggregate = {d: p for d, p in reports.items() if "aggregate" in d.lower()}
+missed = covered = 0
+for path in (aggregate or reports).values():
+    try:
+        if path.endswith(".xml"):
+            report = ET.parse(path).getroot()
+            if report.tag != "report":
+                continue
+            for counter in report.findall("counter"):
+                if counter.get("type") == "LINE":
+                    missed += int(counter.get("missed")); covered += int(counter.get("covered"))
+        else:
+            with open(path, newline="") as fh:
+                for row in csv.DictReader(fh):
+                    missed += int(row["LINE_MISSED"]); covered += int(row["LINE_COVERED"])
+    except (ET.ParseError, KeyError, ValueError, OSError):
+        continue
+if missed + covered:
+    print(f"{100 * covered / (missed + covered):.1f}")
+PY
+}
+
+pt_pct() { printf '%s%%' "${1/./,}"; }  # 82.3 -> 82,3%
 
 slug() {  # "Formatação (java)" -> "formatacao-java"
   sed -e 'y/áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ/aaaaeeioooucAAAAEEIOOOUC/' -e 's/+/e/g' <<< "$1" \
@@ -272,13 +335,14 @@ mkdir -p "$OUT_DIR"
 TSV="$OUT_DIR/resultados.tsv"
 : > "$TSV"
 any_red=false
+MARKER="$OUT_DIR/.inicio"; : > "$MARKER"  # relatórios mais novos que isto são desta execução
 TIMEOUT_CMD=()
 command -v timeout >/dev/null 2>&1 && TIMEOUT_CMD=(timeout "${TIMEOUT_MIN}m")
 
 for i in "${!P_NAME[@]}"; do
   name="${P_NAME[$i]}" cmd="${P_CMD[$i]}"
   if [[ -z "$cmd" ]]; then
-    printf '%s\t%s\t%s\t%s\n' "$name" "—" "não configurado (${P_SKIP[$i]})" "-" >> "$TSV"
+    printf '%s\t%s\t%s\t%s\t\n' "$name" "—" "não configurado (${P_SKIP[$i]})" "-" >> "$TSV"
     continue
   fi
   log_file="$OUT_DIR/$((i + 1))-$(slug "$name").log"
@@ -293,11 +357,29 @@ for i in "${!P_NAME[@]}"; do
     127) result="indisponível (comando não encontrado)"; any_red=true ;;
     *)   result="vermelho (saída $code)"; any_red=true ;;
   esac
+  details=() metrics=() coverage=""
   if [[ "$name" == Testes* || "$name" == "Build + testes"* ]]; then
     counts="$(test_counts "$log_file")"
-    [[ -n "$counts" ]] && result+=": $counts"
+    if [[ -n "$counts" ]]; then
+      read -r n_pass n_fail n_skip <<< "$counts"
+      text="$n_pass passando"
+      [[ $n_fail -gt 0 ]] && text+=", $n_fail falhando"
+      [[ $n_skip -gt 0 ]] && text+=", $n_skip pulados"
+      details+=("$text"); metrics+=("passando=$n_pass" "falhando=$n_fail" "pulados=$n_skip")
+    fi
+    coverage="$(coverage_from_log "$log_file")"
   fi
-  printf '%s\t%s\t%s\t%s\n' "$name" "$cmd" "$result" "${elapsed}s" >> "$TSV"
+  if [[ "$name" == Cobertura* ]]; then
+    coverage="$(coverage_from_jacoco "$DIR" "$MARKER")"
+    [[ -n "$coverage" || $code -ne 0 ]] || warn "  $name: sem relatório XML/CSV do JaCoCo, a % não aparece (no Gradle, habilite reports.xml)."
+  fi
+  if [[ -n "$coverage" ]]; then
+    details+=("$(pt_pct "$coverage") das linhas cobertas"); metrics+=("cobertura=$coverage")
+  fi
+  if [[ ${#details[@]} -gt 0 ]]; then
+    joined="$(printf '%s; ' "${details[@]}")"; result+=": ${joined%; }"
+  fi
+  printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$cmd" "$result" "${elapsed}s" "${metrics[*]}" >> "$TSV"
   log "  → $result (${elapsed}s)"
 done
 
@@ -306,6 +388,70 @@ baseline_of() {  # <sensor> -> resultado da baseline
   [[ -n "$BASELINE_TSV" ]] || return 0
   awk -F'\t' -v s="$1" '$1 == s { print $3; found = 1 } END { if (!found) print "—" }' "$BASELINE_TSV"
 }
+
+# Regressões em relação à baseline: uma linha "<sensor>\t<motivos>" por sensor que piorou.
+# Baselines antigas (sem a coluna de métricas): as contagens saem do texto do resultado.
+regressions() {  # <baseline.tsv> <atual.tsv>
+  python3 - "$1" "$2" <<'PY'
+import re, sys
+
+def load(path):
+    rows = {}
+    for line in open(path, encoding="utf-8"):
+        cols = line.rstrip("\n").split("\t")
+        if len(cols) < 4:
+            continue
+        metrics = dict(kv.split("=", 1) for kv in (cols[4].split() if len(cols) > 4 else []) if "=" in kv)
+        for key, word in (("passando", "passando"), ("falhando", "falhando"), ("pulados", "pulados")):
+            m = re.search(r"(\d+) " + word, cols[2])
+            if key not in metrics and m:
+                metrics[key] = m.group(1)
+        if "passando" in metrics:  # resumo de testes no texto sem "N pulados" = 0 pulados
+            metrics.setdefault("pulados", "0")
+        rows[cols[0]] = {"ran": cols[1] != "—", "green": cols[2].startswith("verde"), "m": metrics}
+    return rows
+
+def pct(v):
+    return f"{float(v):.1f}".replace(".", ",") + "%"
+
+base, cur = load(sys.argv[1]), load(sys.argv[2])
+for name, b in base.items():
+    c = cur.get(name)
+    if b["ran"] and (c is None or not c["ran"]):
+        print(f"{name}\tsensor deixou de rodar")
+        continue
+    if c is None:
+        continue
+    notes = []
+    if b["green"] and not c["green"]:
+        notes.append("estava verde")
+    bm, cm = b["m"], c["m"]
+    if "falhando" in bm and "falhando" in cm and int(cm["falhando"]) > int(bm["falhando"]):
+        notes.append(f"falhas {bm['falhando']} → {cm['falhando']}")
+    if "passando" in bm and "passando" in cm and int(cm["passando"]) < int(bm["passando"]):
+        notes.append(f"passando {bm['passando']} → {cm['passando']}")
+    if "pulados" in bm and "pulados" in cm and int(cm["pulados"]) > int(bm["pulados"]):
+        notes.append(f"pulados {bm['pulados']} → {cm['pulados']}")
+    if "cobertura" in bm and "cobertura" in cm and float(cm["cobertura"]) < float(bm["cobertura"]) - 0.05:
+        notes.append(f"cobertura {pct(bm['cobertura'])} → {pct(cm['cobertura'])}")
+    elif "cobertura" in bm and "cobertura" not in cm and c["ran"]:
+        notes.append("cobertura deixou de ser medida")
+    if notes:
+        print(f"{name}\t{'; '.join(notes)}")
+PY
+}
+
+declare -A REGRESSION=()
+if [[ -n "$BASELINE_TSV" ]]; then
+  while IFS=$'\t' read -r name why; do
+    [[ -n "$name" ]] && REGRESSION["$name"]="$why"
+  done < <(regressions "$BASELINE_TSV" "$TSV")
+fi
+if [[ ${#REGRESSION[@]} -gt 0 ]]; then
+  for name in "${!REGRESSION[@]}"; do printf '%s\t%s\n' "$name" "${REGRESSION[$name]}"; done > "$OUT_DIR/regressoes.tsv"
+fi
+regression_mark() { [[ -n "${REGRESSION[$1]:-}" ]] && printf ' ⚠️ **regressão** (%s)' "${REGRESSION[$1]}"; }
+
 {
   if [[ -n "$BASELINE_TSV" ]]; then
     echo "| Sensor | Comando | Baseline | Resultado |"
@@ -314,14 +460,24 @@ baseline_of() {  # <sensor> -> resultado da baseline
     echo "| Sensor | Comando | Resultado | Tempo |"
     echo "|---|---|---|---|"
   fi
-  while IFS=$'\t' read -r name cmd result elapsed; do
+  while IFS=$'\t' read -r name cmd result elapsed _; do
     [[ "$cmd" != "—" ]] && cmd="\`$cmd\`"
     if [[ -n "$BASELINE_TSV" ]]; then
-      printf '| %s | %s | %s | %s |\n' "$name" "$cmd" "$(baseline_of "$name")" "$result"
+      printf '| %s | %s | %s | %s%s |\n' "$name" "$cmd" "$(baseline_of "$name")" "$result" "$(regression_mark "$name")"
     else
       printf '| %s | %s | %s | %s |\n' "$name" "$cmd" "$result" "$elapsed"
     fi
   done < "$TSV"
+  if [[ -n "$BASELINE_TSV" ]]; then  # sensores da baseline que sumiram do plano
+    while IFS=$'\t' read -r name _; do
+      grep -q "^$(printf '%s' "$name" | sed 's/[][\.*^$/]/\\&/g')"$'\t' "$TSV" && continue
+      printf '| %s | — | %s | ausente%s |\n' "$name" "$(baseline_of "$name")" "$(regression_mark "$name")"
+    done < "$BASELINE_TSV"
+  fi
+  if [[ ${#REGRESSION[@]} -gt 0 ]]; then
+    echo
+    echo "**Regressões em relação à baseline: ${#REGRESSION[@]}** (motivo na coluna Resultado)."
+  fi
 } > "$OUT_DIR/resumo.md"
 
 echo
@@ -334,4 +490,9 @@ if ! $ran_any; then
   exit 1
 fi
 $any_red && exit 1
+if [[ ${#REGRESSION[@]} -gt 0 ]]; then
+  for name in "${!REGRESSION[@]}"; do warn "Regressão em $name: ${REGRESSION[$name]}"; done
+  warn "Todos verdes, mas pior que a baseline: corrija ou justifique no PR (saída 3)."
+  exit 3
+fi
 exit 0

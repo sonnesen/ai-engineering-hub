@@ -27,13 +27,15 @@ Use este modelo no `gh pr create` dos repositórios alvo (AGENTS.md §3). Como p
 
 ## Evidência dos sensores
 <Cole a tabela de `scripts/run-sensors.sh workspace/<repo>-<branch> --baseline <pasta da baseline>`; ela já
-sai neste formato, com os sensores não configurados. Acrescente linhas para sensores rodados à parte (ex.: build nativo).>
+sai neste formato, com os sensores não configurados e as regressões marcadas (⚠️). Justifique cada regressão.
+Acrescente linhas para sensores rodados à parte (ex.: build nativo).>
 
 | Sensor | Comando | Baseline | Resultado |
 |---|---|---|---|
 | Build | `<comando>` | <verde / vermelho> | <verde> |
 | Testes | `<comando>` | <N passando> | <N passando, M novos> |
-| <Lint / formatação / tipos / arquitetura / cobertura> | `<comando>` | <...> | <...> |
+| Cobertura | `<comando>` | <N% das linhas cobertas> | <N% das linhas cobertas> |
+| <Lint / formatação / tipos / arquitetura> | `<comando>` | <...> | <...> |
 
 <Sensor não executado ou indisponível: diga qual e por quê. Nunca omita uma falha.>
 

@@ -7,7 +7,8 @@
 #   - pendências que o cleanup-workspace.sh recusaria perder: alterações não
 #     commitadas, commits que não estão em nenhum remoto e, em clone, stash;
 #   - estado do PR da branch (via gh; "-" com --no-pr ou sem gh autenticado);
-#   - última execução do run-sensors.sh (workspace/.sensors/<workspace>).
+#   - última execução do run-sensors.sh (workspace/.sensors/<workspace>), com as
+#     regressões em relação à baseline, se houver.
 # No fim, sugere o cleanup dos workspaces com PR mergeado/fechado e sem pendências.
 #
 # Uso:
@@ -77,10 +78,15 @@ sensors_of() {  # <nome do workspace> -> resumo da última execução do run-sen
     esac
     total=$((total + 1))
   done < "$tsv"
-  local when; when="$(basename "$(dirname "$tsv")")"
-  if [[ $total -eq 0 ]]; then echo "nenhum configurado ($when)"
-  elif [[ $red -eq 0 ]]; then echo "verde $green/$total ($when)"
-  else echo "vermelho $red/$total ($when)"; fi
+  local when regressions="" n
+  when="$(basename "$(dirname "$tsv")")"
+  if [[ -s "$(dirname "$tsv")/regressoes.tsv" ]]; then
+    n="$(count_lines "$(cat "$(dirname "$tsv")/regressoes.tsv")")"
+    regressions=", $(plural "$n" regressão regressões)"
+  fi
+  if [[ $total -eq 0 ]]; then echo "nenhum configurado$regressions ($when)"
+  elif [[ $red -eq 0 ]]; then echo "verde $green/$total$regressions ($when)"
+  else echo "vermelho $red/$total$regressions ($when)"; fi
 }
 
 rows=() removable=()
