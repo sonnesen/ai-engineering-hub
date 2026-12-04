@@ -100,14 +100,21 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | Situação | Decisão | Regra |
 |---|---|---|
 | Escrita em `workspace/` | permitida | §1 |
-| Escrita em arquivo do Hub com o Hub em `main`/`master` | **negada** | §6 |
+| Escrita em arquivo do Hub com o Hub numa branch protegida | **negada** | §6 |
 | Escrita em outro repositório de `$LOCAL_REPOS_DIR` | **negada** | §1 |
 | Escrita em `~/.claude/` ou no scratchpad `/tmp/claude-*` | permitida | — |
 | Escrita em qualquer outro caminho | pede confirmação | §1 |
-| `git push --force`, `-f` ou refspec `+branch` (`--force-with-lease` é permitido) | **negada** | §4 |
-| `git push` para `main`/`master` (explícito ou a partir dessas branches) | **negada** | §4 |
-| `git commit` em `main`/`master` | **negada** | §4/§6 |
+| `git` que altera um repositório de `$LOCAL_REPOS_DIR` fora do Hub (via `-C`, `cd` ou pasta atual) | **negada** | §1 |
+| `git` só de leitura nesses repositórios (`status`, `log`, `diff`, `show`, `branch -a`, `remote -v`, `worktree list`...) | permitida | §1 |
+| `git push --force`, `-f`, refspec `+branch` ou `--mirror` (`--force-with-lease` é permitido) | **negada** | §4 |
+| `git push` para branch protegida (explícito, `HEAD`/`@` ou sem refspec a partir dela) | **negada** | §4 |
+| `git push --all` | pede confirmação | §4 |
+| `git commit` em branch protegida | **negada** | §4/§6 |
+| Apagar branch remota (`git push --delete`, `-d` ou `:branch`) | pede confirmação | §4 |
+| `gh pr merge`, `gh release create/delete`, `gh repo delete/archive` | pede confirmação | §4 |
 | Pular testes: `-DskipTests`, `-Dmaven.test.skip`, `-DskipITs`, `gradle -x test/check` | pede confirmação | §4 |
+
+**Branch protegida** = `main`, `master` e a branch padrão do remoto (para onde `origin/HEAD` aponta, ex.: `develop`).
 
 Quando uma ação é negada e também pede confirmação no mesmo comando, a negação prevalece.
 
