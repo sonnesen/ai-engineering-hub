@@ -135,6 +135,9 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 |---|---|---|
 | Escrita em `workspace/` | permitida | §1 |
 | Escrita em `workspace/` que **acrescenta** marcador que desliga sensor (`@Disabled`, `@Ignore`, `@pytest.mark.skip`/`xfail`, `# type: ignore`, `# noqa`, `it.skip`/`.only`, `xit`, `eslint-disable`, `@ts-ignore`, `istanbul ignore`, `NOSONAR`, `<skipTests>true`, `ignoreFailures = true`...) | pede confirmação | §4 |
+| Escrita (Edit/Write ou via Bash) em `workspace/` em **CI** (`.github/workflows/`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/`, `azure-pipelines*.yml`...), **migration/schema** (`db/migration/`, `db/changelog/`, `migrations/`, `alembic/versions/`, Liquibase, Flyway, `schema.prisma`, `schema.sql`) ou **contrato** (`openapi*`/`swagger*`/`asyncapi*`, `*.proto`, `*.avsc`/`.avdl`, `*.graphql(s)`, `*.wsdl`); ignora `target/`, `build/`, `out/`, `node_modules/` | pede confirmação | §4 |
+| Edit/Write em `workspace/` que **acrescenta dependência** a `pom.xml`, `*.gradle(.kts)`, `*.versions.toml`, `package.json`, `pyproject.toml` (PEP 621, grupos, Poetry) ou `requirements*.txt`. O hook compara o arquivo inteiro antes e depois; trocar a versão de uma dependência existente segue | pede confirmação | §4 |
+| Adicionar pacote: `npm`/`pnpm`/`bun install` ou `add <pacote>`, `yarn add`, `uv add`, `poetry add` (instalar o que já está no manifesto segue) | pede confirmação | §4 |
 | Escrita em arquivo do Hub com o Hub numa branch protegida | **negada** | §6 |
 | Escrita (Edit/Write ou via Bash) no próprio hook (`.claude/hooks/`) ou em `.claude/settings*.json` do Hub: a mudança vale na hora | pede confirmação | §4 |
 | Escrita em outro repositório de `$LOCAL_REPOS_DIR` | **negada** | §1 |
@@ -170,6 +173,12 @@ Limitações:
 - Os marcadores são procurados só nos repositórios alvo (`workspace/`), e só em texto novo: mover ou remover
   um marcador que já existia não pede confirmação. Formas não listadas (ex.: `enabled = false` numa task do
   Gradle, `exclude` no Surefire) só aparecem na revisão do diff ou no CI.
+- CI, migrations e contratos são reconhecidos pelo caminho. Mudança de API pública no código (assinatura de
+  controller, DTO, tipo exportado) não é detectada: fica para a revisão do diff e para a validação de contrato
+  do workflow.
+- Dependência nova só é detectada em Edit/Write e nos comandos de "add" listados. Via `sed` num manifesto, não.
+  Em `pyproject.toml` e `*.versions.toml`, a comparação usa `tomllib` (Python ≥ 3.11); com Python mais antigo,
+  esses dois arquivos não são verificados.
 - Vale só para o Claude Code aberto na raiz do Hub; outros agentes seguem apenas o `AGENTS.md`.
 - Se o hook falhar (ex.: sem `python3`), a ferramenta segue sem verificação: requer `python3` ≥ 3.9.
 - Novas configurações em `.claude/` passam a valer ao reiniciar a sessão ou abrir `/hooks`.
