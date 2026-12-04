@@ -10,7 +10,7 @@ setup_hub() {
   HUB="$TEST_TMP/hub"; WS="$HUB/workspace"; APP="$WS/app"; SENSORS="$HUB/scripts/run-sensors.sh"
   mkdir -p "$HUB/scripts/lib" "$APP" "$TEST_TMP/bin"
   cp "$HUB_ROOT/scripts/run-sensors.sh" "$SENSORS"
-  cp "$HUB_ROOT/scripts/lib/detect-stack.sh" "$HUB/scripts/lib/"
+  cp "$HUB_ROOT/scripts/lib/detect-stack.sh" "$HUB_ROOT/scripts/lib/"sensors-*.sh "$HUB/scripts/lib/"
 }
 put() {  # <arquivo em workspace/app> [conteúdo]
   mkdir -p "$(dirname "$APP/$1")"

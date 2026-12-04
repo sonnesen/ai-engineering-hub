@@ -42,7 +42,10 @@ ai-engineering-hub/
 │   └── lib/
 │       ├── config.sh         # LOCAL_REPOS_DIR/GITHUB_OWNER (.env e padrões)
 │       ├── detect-stack.sh   # detecção de stack (usada pelo prepare)
-│       └── require-git.sh    # exige git >= 2.31 (usada pelo prepare e pelo cleanup)
+│       ├── require-git.sh    # exige git >= 2.31 (usada pelo prepare e pelo cleanup)
+│       ├── sensors-plan.sh   # run-sensors.sh: plano de sensores por stack
+│       ├── sensors-metrics.sh # run-sensors.sh: contagem de testes e cobertura
+│       └── sensors-compare.sh # run-sensors.sh: regressões e limite de tentativas
 ├── templates/pr-body.md      # modelo de corpo de PR para os repositórios alvo
 ├── tests/                    # testes dos scripts, do hook e da documentação
 ├── stacks/                   # guias por linguagem/framework (padrões + sensores)
@@ -413,10 +416,10 @@ Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo ap
 ## Estendendo o Hub
 
 - **Nova stack:** crie `stacks/<stack>.md` (descoberta, padrões, antipadrões, sensores), adicione o sinal de detecção
-  em `AGENTS.md` §2 e em `detect_stack()` de `scripts/lib/detect-stack.sh`, e o plano de sensores em
-  `scripts/run-sensors.sh` (o `tests/check-docs.sh` confere).
-- **Sensor novo ou alterado num guia:** atualize o plano correspondente em `scripts/run-sensors.sh` e
-  `tests/run_sensors_test.sh`.
+  em `AGENTS.md` §2 e em `detect_stack()` de `scripts/lib/detect-stack.sh`, o plano de sensores em
+  `scripts/lib/sensors-plan.sh` e o rótulo da stack no `case` do `scripts/run-sensors.sh` (o `tests/check-docs.sh` confere).
+- **Sensor novo ou alterado num guia:** atualize o plano correspondente em `scripts/lib/sensors-plan.sh` e
+  `tests/run_sensors_test.sh`. Leitura de contagens e cobertura de uma ferramenta nova: `scripts/lib/sensors-metrics.sh`.
 - **Novo framework Java:** crie `stacks/java-<framework>.md` com `java-core.md` como pré-requisito, adicione a linha
   na tabela Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/lib/detect-stack.sh`.
 - **Nova regra de detecção:** ajuste `scripts/lib/detect-stack.sh` e adicione o caso em `tests/detect_stack_test.sh`.
