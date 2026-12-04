@@ -10,6 +10,7 @@ Regras:
     - dentro de workspace/                       -> segue; pede confirmação se acrescentar
       marcadores que desligam sensores (@Disabled, it.skip, # type: ignore, eslint-disable...)
     - dentro do Hub, fora de workspace/          -> nega se o Hub estiver na branch protegida
+    - .claude/hooks/ e .claude/settings*.json do Hub -> pede confirmação (o hook se protege)
     - outro repositório de $LOCAL_REPOS_DIR      -> nega
     - ~/.claude/ e scratchpad /tmp/claude-*      -> segue
     - qualquer outro caminho                     -> pede confirmação
@@ -18,6 +19,8 @@ Regras:
     - git push --all                             -> pede confirmação
     - git push para branch protegida             -> nega (HEAD/@ resolvidos para a branch atual)
     - git commit em branch protegida             -> nega
+    - git commit com segredo no stage (.env, chave privada, token) -> nega
+    - GIT_DIR/GIT_WORK_TREE/--git-dir/--work-tree: as regras valem para o repositório apontado
     - apagar branch remota (--delete, :branch)   -> pede confirmação
     - scripts/cleanup-workspace.sh --force         -> pede confirmação (mesmo no allowlist)
     - gh pr merge, gh release create/delete,
@@ -145,6 +148,20 @@ def emit():
 
 
 # --- Escrita de arquivos -----------------------------------------------------
+def is_guardrail_config(path):
+    """O próprio hook e os settings que o registram: mudá-los altera os guardrails na hora
+    (o hook é relido a cada chamada)."""
+    claude_dir = os.path.join(HUB_ROOT, ".claude")
+    return is_inside(path, os.path.join(claude_dir, "hooks")) or (
+        os.path.dirname(path) == claude_dir and re.match(r"^settings(\.local)?\.json$", os.path.basename(path)))
+
+
+def ask_guardrail_change(path):
+    decide("ask",
+           f"AGENTS.md §4: {path} define os guardrails do Hub (hook ou settings). Uma mudança aqui vale "
+           f"imediatamente e pode enfraquecê-los; confirme que é a manutenção pedida.")
+
+
 def check_file_write(tool_input, cwd):
     raw = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not raw:
@@ -160,6 +177,8 @@ def check_file_write(tool_input, cwd):
             decide("deny",
                    f"AGENTS.md §6: o Hub está na branch '{branch}'. Crie uma branch "
                    f"(ex.: git switch -c docs/<descricao>) antes de editar {path}.")
+        if is_guardrail_config(path):
+            ask_guardrail_change(path)
         return
 
     home = os.path.expanduser("~")
@@ -252,9 +271,34 @@ def strip_env_assignments(tokens):
     return tokens
 
 
-def parse_git(tokens, cwd):
-    """Retorna (subcomando, args, diretório) se o comando for git; senão None."""
-    tokens = strip_env_assignments(tokens)
+GIT_LOCATION_VARS = ("GIT_DIR", "GIT_WORK_TREE")
+
+
+def repo_from_git_location(directory, git_dir, work_tree):
+    """Pasta do repositório em que o git vai agir, considerando --git-dir/--work-tree (ou GIT_DIR/
+    GIT_WORK_TREE). A work tree prevalece; um git dir `.../repo/.git` aponta para `.../repo`."""
+    if work_tree:
+        return os.path.join(directory, os.path.expanduser(work_tree))
+    if git_dir:
+        path = os.path.normpath(os.path.join(directory, os.path.expanduser(git_dir)))
+        return os.path.dirname(path) if os.path.basename(path) == ".git" else path
+    return directory
+
+
+def parse_git(tokens, cwd, env=None):
+    """Retorna (subcomando, args, diretório do repositório) se o comando for git; senão None.
+
+    `env` traz GIT_DIR/GIT_WORK_TREE exportados antes na mesma linha de comando."""
+    location = dict(env or {})
+    if tokens and os.path.basename(tokens[0]) == "env":  # env [-opções] VAR=x git ...
+        tokens = tokens[1:]
+        while tokens and tokens[0].startswith("-"):
+            tokens = tokens[1:]
+    while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):  # VAR=x git ...
+        key, value = tokens[0].split("=", 1)
+        if key in GIT_LOCATION_VARS:
+            location[key] = value
+        tokens = tokens[1:]
     if not tokens or os.path.basename(tokens[0]) != "git":
         return None
     i, directory = 1, cwd
@@ -263,13 +307,21 @@ def parse_git(tokens, cwd):
         if opt == "-C" and i + 1 < len(tokens):
             directory = os.path.join(directory, os.path.expanduser(tokens[i + 1]))
             i += 2
-        elif opt in ("-c", "--git-dir", "--work-tree", "--namespace") and i + 1 < len(tokens):
+        elif opt in ("--git-dir", "--work-tree") and i + 1 < len(tokens):
+            location["GIT_DIR" if opt == "--git-dir" else "GIT_WORK_TREE"] = tokens[i + 1]
+            i += 2
+        elif opt.startswith(("--git-dir=", "--work-tree=")):
+            name, value = opt.split("=", 1)
+            location["GIT_DIR" if name == "--git-dir" else "GIT_WORK_TREE"] = value
+            i += 1
+        elif opt in ("-c", "--namespace") and i + 1 < len(tokens):
             i += 2
         else:
             i += 1
     if i >= len(tokens):
         return None
-    return tokens[i], tokens[i + 1:], directory
+    repo = repo_from_git_location(directory, location.get("GIT_DIR"), location.get("GIT_WORK_TREE"))
+    return tokens[i], tokens[i + 1:], repo
 
 
 def push_target(ref, directory):
@@ -478,6 +530,61 @@ def check_bash_writes(tokens, directory):
             decide("deny",
                    f"AGENTS.md §1: o comando escreveria em {path}, que fica em $LOCAL_REPOS_DIR. Repositórios "
                    f"alvo só são alterados dentro de workspace/ (scripts/prepare-workspace.sh <repo> <branch>).")
+        elif is_guardrail_config(path):
+            ask_guardrail_change(path)
+
+
+# --- Segredos no commit (AGENTS.md §4) -------------------------------------
+SECRET_FILE = re.compile(r"""(?:^|/)(?:
+    \.env(?:\.(?!example$|sample$|template$|dist$|defaults?$)[\w.-]+)?   # .env, .env.local (não .env.example)
+  | [^/]*\.(?:pem|key|p12|pfx|jks|keystore)
+  | id_(?:rsa|dsa|ecdsa|ed25519)
+  | credentials\.json | \.npmrc | \.pypirc | \.netrc
+)$""", re.VERBOSE)
+SECRET_CONTENT = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "chave privada"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "chave de acesso AWS"),
+    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{40,}"), "token do GitHub"),
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "token do Slack"),
+    (re.compile(r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}"), "chave de API (sk-...)"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "chave de API do Google"),
+]
+MAX_DIFF_BYTES = 4 * 1024 * 1024
+
+
+def git_output(directory, *args):
+    try:
+        out = subprocess.run(["git", "-C", directory, *args], capture_output=True, timeout=5)
+        return out.stdout.decode("utf-8", errors="replace") if out.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def check_commit_secrets(args, directory):
+    """Nega o commit se o que vai entrar nele tem cara de segredo: nome de arquivo (.env, chave
+    privada...) ou conteúdo adicionado (chave privada, tokens conhecidos). Não repete o segredo."""
+    diff_scope = ["--cached"]
+    if any(a in ("-a", "--all") or re.match(r"^-[a-zA-Z]*a[a-zA-Z]*$", a) for a in args if not a.startswith("--")
+           or a == "--all"):
+        diff_scope = ["HEAD"] if git_output(directory, "rev-parse", "--verify", "-q", "HEAD") else ["--cached"]
+    names = git_output(directory, "diff", *diff_scope, "--name-only", "--diff-filter=ACMR").split("\n")
+    if diff_scope == ["HEAD"]:  # -a também leva arquivos já rastreados modificados, não os novos
+        names += git_output(directory, "diff", "--cached", "--name-only", "--diff-filter=ACMR").split("\n")
+    found = sorted({n for n in names if n and SECRET_FILE.search(n)})
+    diff = git_output(directory, "diff", *diff_scope, "-U0", "--no-color", "--diff-filter=ACMR")[:MAX_DIFF_BYTES]
+    current = None
+    for line in diff.split("\n"):
+        if line.startswith("+++ b/"):
+            current = line[6:]
+        elif line.startswith("+") and not line.startswith("+++"):
+            for pattern, label in SECRET_CONTENT:
+                if pattern.search(line):
+                    found.append(f"{current}: {label}")
+    if found:
+        decide("deny",
+               "AGENTS.md §4: o commit levaria possíveis segredos (" + "; ".join(dict.fromkeys(found)) + "). "
+               "Tire-os do stage (git restore --staged <arquivo>), use .gitignore/variáveis de ambiente "
+               "e reporte ao usuário; não copie o valor.")
 
 
 # gh <grupo> <ação> irreversíveis ou externos (AGENTS.md §4: exigem confirmação do usuário).
@@ -547,9 +654,16 @@ def ask_skip_tests(found):
 def check_bash(tool_input, cwd):
     command = tool_input.get("command") or ""
     directory = cwd
+    git_env = {}  # GIT_DIR/GIT_WORK_TREE exportados antes, na mesma linha de comando
     for tokens in split_segments(command):
         if tokens[0] == "cd" and len(tokens) > 1:  # cd repo && git push ...
             directory = os.path.join(directory, os.path.expanduser(tokens[1]))
+            continue
+        if tokens[0] == "export":  # export GIT_DIR=... ; git reset
+            for assignment in tokens[1:]:
+                key, _, value = assignment.partition("=")
+                if key in GIT_LOCATION_VARS and value:
+                    git_env[key] = value
             continue
         check_gh(tokens)
         check_cleanup_force(tokens)
@@ -557,20 +671,21 @@ def check_bash(tool_input, cwd):
         skipped = gradle_skipped_task(tokens) or skipped_by_test_runner(tokens)
         if skipped:
             ask_skip_tests(skipped)
-        parsed = parse_git(tokens, directory)
+        parsed = parse_git(tokens, directory, git_env)
         if not parsed:
             continue
-        sub, args, directory = parsed
-        check_local_repo_git(sub, args, directory)
+        sub, args, repo = parsed  # repo: só deste comando (-C não vale para os seguintes)
+        check_local_repo_git(sub, args, repo)
         if sub in ("commit", "push") and ("--no-verify" in args or (sub == "commit" and "-n" in args)):
             decide("ask",
                    f"AGENTS.md §4: git {sub} --no-verify pula os hooks do repositório (pre-commit/pre-push), "
                    f"que podem ser sensores. Confirme se é legítimo.")
         if sub == "push":
-            check_git_push(args, directory)
+            check_git_push(args, repo)
         elif sub == "commit":
-            branch = current_branch(directory)
-            if branch in protected_branches(directory):
+            check_commit_secrets(args, repo)
+            branch = current_branch(repo)
+            if branch in protected_branches(repo):
                 decide("deny",
                        f"AGENTS.md §4/§6: commit em '{branch}' (branch protegida/padrão) é proibido. Crie uma branch antes "
                        f"(git switch -c <tipo>/<descricao>).")

@@ -13,6 +13,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# Segredos falsos montados por concatenação: se o literal aparecesse neste arquivo, o próprio hook
+# barraria os commits do Hub que tocam estas linhas.
+FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
+FAKE_PRIVATE_KEY_HEADER = "-----BEGIN OPENSSH " + "PRIVATE KEY-----"
 HOOK = Path(__file__).resolve().parent.parent / ".claude" / "hooks" / "guardrails.py"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.com",
@@ -326,6 +330,108 @@ class GuardrailsTest(unittest.TestCase):
                         f"echo 'rm -rf {local}'", "echo 'a > b'"):
             with self.subTest(command=command):
                 self.assertEqual(self.bash(command), "segue")
+
+    # --- o hook se protege (§4) ------------------------------------------------
+    def test_editar_hook_ou_settings_pede_confirmacao(self):
+        for path in (self.hub / ".claude" / "hooks" / "guardrails.py",
+                     self.hub / ".claude" / "settings.json", self.hub / ".claude" / "settings.local.json"):
+            with self.subTest(path=path):
+                self.assertEqual(self.write(path), "ask")
+
+    def test_outros_arquivos_do_hub_seguem(self):
+        self.assertEqual(self.write(self.hub / ".claude" / "README.md"), "segue")
+        self.assertEqual(self.write(self.hub / "scripts" / "x.sh"), "segue")
+
+    def test_escrever_no_hook_via_bash_pede_confirmacao(self):
+        for command in ("echo '{}' > .claude/settings.json", "sed -i 's/deny/allow/' .claude/hooks/guardrails.py",
+                        f"rm {self.hub}/.claude/hooks/guardrails.py"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "ask")
+
+    def test_editar_hook_com_hub_em_master_e_negado(self):
+        subprocess.run(["git", "-C", str(self.hub), "switch", "-q", "-c", "master"], check=True,
+                       env={**os.environ, **GIT_ENV})
+        self.assertEqual(self.write(self.hub / ".claude" / "hooks" / "guardrails.py"), "deny")
+
+    # --- segredos no commit (§4) ------------------------------------------------
+    def stage(self, name, content, repo=None):
+        repo = repo or self.ws_feat
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(content)
+        subprocess.run(["git", "-C", str(repo), "add", "-f", name], check=True, env={**os.environ, **GIT_ENV})
+
+    def commit(self, args="-m x"):
+        result = subprocess.run(["python3", str(HOOK)], capture_output=True, text=True, timeout=30,
+                                input=json.dumps({"tool_name": "Bash", "cwd": str(self.ws_feat),
+                                                  "tool_input": {"command": f"git commit {args}"}}),
+                                env={**os.environ, **GIT_ENV, "CLAUDE_PROJECT_DIR": str(self.hub),
+                                     "LOCAL_REPOS_DIR": str(self.projects), "HOME": str(self.home)})
+        if not result.stdout.strip():
+            return "segue", ""
+        out = json.loads(result.stdout)["hookSpecificOutput"]
+        return out["permissionDecision"], out["permissionDecisionReason"]
+
+    def test_commit_com_arquivo_de_segredo_e_negado(self):
+        for name in (".env", "config/.env.local", "certs/server.pem", "id_ed25519", "credentials.json"):
+            with self.subTest(name=name):
+                self.setUp()
+                self.stage(name, "x\n")
+                decision, reason = self.commit()
+                self.assertEqual(decision, "deny")
+                self.assertIn(name, reason)
+
+    def test_commit_com_env_example_segue(self):
+        self.stage(".env.example", "API_KEY=\n")
+        self.stage("src/app.py", "print('ok')\n")
+        self.assertEqual(self.commit()[0], "segue")
+
+    def test_commit_com_segredo_no_conteudo_e_negado_sem_repetir_o_valor(self):
+        token = "ghp_" + "a1B2" * 9
+        casos = [("k.txt", f"{FAKE_PRIVATE_KEY_HEADER}\nabc\n", "chave privada"),
+                 ("src/aws.py", f"KEY = '{FAKE_AWS_KEY}'\n", "chave de acesso AWS"),
+                 ("src/gh.ts", f"const t = '{token}';\n", "token do GitHub")]
+        for name, content, label in casos:
+            with self.subTest(name=name):
+                self.setUp()
+                self.stage(name, content)
+                decision, reason = self.commit()
+                self.assertEqual(decision, "deny")
+                self.assertIn(f"{name}: {label}", reason)
+                self.assertNotIn(token, reason)
+
+    def test_commit_a_considera_arquivos_rastreados_modificados(self):
+        self.stage("src/app.py", "x = 1\n")
+        subprocess.run(["git", "-C", str(self.ws_feat), "commit", "-qm", "base"], check=True,
+                       env={**os.environ, **GIT_ENV})
+        (self.ws_feat / "src" / "app.py").write_text(f"x = '{FAKE_AWS_KEY}'\n")  # não está no stage
+        self.assertEqual(self.commit("-m y")[0], "segue")
+        self.assertEqual(self.commit("-am y")[0], "deny")
+
+    def test_commit_limpo_segue(self):
+        self.stage("README.md", "# projeto\n")
+        self.assertEqual(self.commit()[0], "segue")
+
+    # --- GIT_DIR / --git-dir / --work-tree (§1) ---------------------------------
+    def test_git_com_git_dir_de_repo_local_e_negado(self):
+        local = self.projects / "outro-repo"
+        for command in (f"GIT_DIR={local}/.git git reset --hard",
+                        f"git --git-dir={local}/.git checkout -b x",
+                        f"git --git-dir {local}/.git --work-tree {local} stash",
+                        f"git --work-tree={local} restore .",
+                        f"export GIT_DIR={local}/.git; git reset --hard",
+                        f"env GIT_WORK_TREE={local} git checkout .",
+                        f"GIT_DIR={local}/.git git commit -m x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "deny")
+
+    def test_git_dir_so_leitura_e_workspace_seguem(self):
+        local = self.projects / "outro-repo"
+        self.assertEqual(self.bash(f"GIT_DIR={local}/.git git log --oneline -3"), "segue")
+        self.assertEqual(self.bash(f"git --git-dir={self.ws_feat}/.git commit -m x"), "segue")
+
+    def test_git_c_nao_vaza_para_os_comandos_seguintes(self):
+        local = self.projects / "outro-repo"
+        self.assertEqual(self.bash(f"git -C {local} status && rm -rf build"), "segue")
 
     # --- ações irreversíveis ----------------------------------------------
     def test_gh_pr_merge_pede_confirmacao(self):
