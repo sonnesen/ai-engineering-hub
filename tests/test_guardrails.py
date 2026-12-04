@@ -74,6 +74,58 @@ class GuardrailsTest(unittest.TestCase):
     def test_escrita_em_workspace_segue(self):
         self.assertEqual(self.write(self.hub / "workspace" / "r-x" / "A.java"), "segue")
 
+    # --- marcadores que desligam sensores (§4) -------------------------------
+    def edit(self, old, new, name="A.java"):
+        path = self.ws_feat / name
+        return self.decide("Edit", {"file_path": str(path), "old_string": old, "new_string": new})
+
+    def test_edicao_que_acrescenta_marcador_pede_confirmacao(self):
+        casos = [
+            ("@Test", "@Disabled(\"flaky\")\n@Test"), ("@Test", "@Ignore @Test"),
+            ("def test_a():", "@pytest.mark.skip\ndef test_a():"),
+            ("def test_a():", "@pytest.mark.xfail(reason='x')\ndef test_a():"),
+            ("x = f()", "x = f()  # type: ignore"), ("import os", "import os  # noqa: F401"),
+            ("it('a', () => {", "it.skip('a', () => {"), ("describe('a'", "describe.only('a'"),
+            ("it('a'", "xit('a'"), ("const x = y;", "// eslint-disable-next-line\nconst x = y;"),
+            ("const x = y;", "// @ts-ignore\nconst x = y;"), ("if (a) {", "/* istanbul ignore next */\nif (a) {"),
+            ("<properties>", "<properties><skipTests>true</skipTests>"),
+            ("test {", "test { ignoreFailures = true"),
+        ]
+        for old, new in casos:
+            with self.subTest(new=new):
+                self.assertEqual(self.edit(old, new), "ask")
+
+    def test_edicao_que_mantem_ou_remove_marcador_segue(self):
+        self.assertEqual(self.edit("@Disabled\n@Test void a() {}", "@Disabled\n@Test void b() {}"), "segue")
+        self.assertEqual(self.edit("@Disabled\n@Test", "@Test"), "segue")
+        self.assertEqual(self.edit("model.fit(x)", "model.fit(x, y)"), "segue")
+        self.assertEqual(self.edit("it('a'", "it('b'"), "segue")
+
+    def test_multiedit_com_marcador_pede_confirmacao(self):
+        decision = self.decide("MultiEdit", {"file_path": str(self.ws_feat / "a.py"), "edits": [
+            {"old_string": "a = 1", "new_string": "a = 2"},
+            {"old_string": "def test_x():", "new_string": "@unittest.skip('x')\ndef test_x():"}]})
+        self.assertEqual(decision, "ask")
+
+    def test_write_compara_com_o_arquivo_atual(self):
+        path = self.ws_feat / "a.ts"
+        path.write_text("// @ts-ignore\nconst a = 1;\n")
+        mesmo = self.decide("Write", {"file_path": str(path), "content": "// @ts-ignore\nconst a = 2;\n"})
+        novo = self.decide("Write", {"file_path": str(path),
+                                     "content": "// @ts-ignore\nconst a = 2;\n// @ts-ignore\nconst b = 3;\n"})
+        self.assertEqual((mesmo, novo), ("segue", "ask"))
+
+    def test_write_de_arquivo_novo_com_marcador_pede_confirmacao(self):
+        decision = self.decide("Write", {"file_path": str(self.ws_feat / "n.py"),
+                                         "content": "import x  # type: ignore\n"})
+        self.assertEqual(decision, "ask")
+
+    def test_marcador_no_proprio_hub_segue(self):
+        # Guias e testes do Hub citam os marcadores; a regra vale só para os repositórios alvo.
+        decision = self.decide("Edit", {"file_path": str(self.hub / "stacks" / "java.md"),
+                                        "old_string": "x", "new_string": "@Disabled"})
+        self.assertEqual(decision, "segue")
+
     def test_escrita_no_hub_em_branch_de_trabalho_segue(self):
         self.assertEqual(self.write(self.hub / "AGENTS.md"), "segue")
 
