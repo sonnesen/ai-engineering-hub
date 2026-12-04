@@ -27,7 +27,7 @@ O `prepare-workspace.sh` informa a stack detectada. Confirme e então leia **ape
 
 | Sinal no repositório                                    | Guia                     |
 |---------------------------------------------------------|--------------------------|
-| `pom.xml`, `build.gradle`, `build.gradle.kts`           | `stacks/java-core.md` (obrigatório) + guia do framework (abaixo) |
+| `pom.xml`, `build.gradle*`, `settings.gradle*`          | `stacks/java-core.md` (obrigatório) + guia do framework (abaixo) |
 | `pyproject.toml`, `requirements*.txt`, `setup.py`       | `stacks/python.md`       |
 | `tsconfig*.json` ou dependência `typescript`            | `stacks/typescript.md`   |
 | `package.json` sem TypeScript                           | `stacks/javascript.md`   |
@@ -44,9 +44,11 @@ O `prepare-workspace.sh` informa a stack detectada. Confirme e então leia **ape
 Nenhum deles → Java puro, só `java-core.md`. O `prepare-workspace.sh` já aplica essa regra e lista
 os guias; confirme no arquivo de build se a saída parecer incoerente.
 
-**Stack `desconhecida`** (ex.: monorepo sem arquivo de build na raiz): não presuma a stack nem siga
-sem guia. Localize os arquivos de build nas subpastas, aplique as tabelas acima a cada módulo e
-**confirme com o usuário** quais módulos serão alterados e quais guias carregar antes de prosseguir.
+**Monorepo sem build na raiz:** o `prepare-workspace.sh` lista as stacks de cada subpasta de 1º nível.
+**Confirme com o usuário** quais módulos serão alterados e carregue só os guias deles.
+
+**Stack sem guia** (`android`, `go`, `dotnet`, `html-estatico`) ou **`desconhecida`**: não presuma a
+stack nem siga sem guia. Reporte ao usuário o que foi encontrado e **confirme** como prosseguir.
 
 Monorepo com várias stacks → leia somente os guias das partes que vai alterar.
 Depois, leia **o** workflow da tarefa em `workflows/`:
