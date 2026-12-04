@@ -63,6 +63,6 @@ Regras:
 ## Critérios de parada
 
 - Requisito ambíguo ou conflitante com o código existente → pare e pergunte.
-- Mesmo sensor falhando 3 vezes → pare, reverta o passo atual, reporte.
+- Mesmo sensor falhando 3 vezes (o `run-sensors.sh` marca 🛑 e sai com 4) → pare, reverta o passo atual, reporte.
 - Escopo crescendo além do combinado → pare e peça confirmação.
 - Necessidade de quebrar contrato, alterar schema existente ou CI sem pedido → pare e confirme com o usuário.

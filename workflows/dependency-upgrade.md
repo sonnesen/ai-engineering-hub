@@ -47,7 +47,9 @@ Para cada item/grupo do plano:
 2. Rode os sensores completos: `scripts/run-sensors.sh workspace/<repo>-<branch> --baseline <pasta da baseline>`.
 3. Verde → commit `build(deps): atualiza <dep> de X para Y`.
 4. Vermelho → aplique as adaptações necessárias no código (commits `refactor:`/`fix:` separados e explicados).
-   Mesmo sensor falhando 3 vezes → reverta a atualização daquele item, registre o bloqueio e siga para o próximo.
+   Mesmo sensor falhando 3 vezes (o `run-sensors.sh` marca 🛑 e sai com 4) → reverta a atualização daquele item,
+   registre o bloqueio e reporte ao usuário: o hook pede a confirmação dele para rodar os sensores de novo e
+   seguir para o próximo item.
 
 Regras:
 - Não suba versão de runtime/plataforma "de carona" com outra atualização.
