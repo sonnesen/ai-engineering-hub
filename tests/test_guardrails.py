@@ -13,6 +13,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+# Segredos falsos montados por concatenação: se o literal aparecesse neste arquivo, o próprio hook
+# barraria os commits do Hub que tocam estas linhas.
+FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
+FAKE_PRIVATE_KEY_HEADER = "-----BEGIN OPENSSH " + "PRIVATE KEY-----"
 HOOK = Path(__file__).resolve().parent.parent / ".claude" / "hooks" / "guardrails.py"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.com",
@@ -383,8 +387,8 @@ class GuardrailsTest(unittest.TestCase):
 
     def test_commit_com_segredo_no_conteudo_e_negado_sem_repetir_o_valor(self):
         token = "ghp_" + "a1B2" * 9
-        casos = [("k.txt", "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n", "chave privada"),
-                 ("src/aws.py", "KEY = 'AKIAABCDEFGHIJKLMNOP'\n", "chave de acesso AWS"),
+        casos = [("k.txt", f"{FAKE_PRIVATE_KEY_HEADER}\nabc\n", "chave privada"),
+                 ("src/aws.py", f"KEY = '{FAKE_AWS_KEY}'\n", "chave de acesso AWS"),
                  ("src/gh.ts", f"const t = '{token}';\n", "token do GitHub")]
         for name, content, label in casos:
             with self.subTest(name=name):
@@ -399,7 +403,7 @@ class GuardrailsTest(unittest.TestCase):
         self.stage("src/app.py", "x = 1\n")
         subprocess.run(["git", "-C", str(self.ws_feat), "commit", "-qm", "base"], check=True,
                        env={**os.environ, **GIT_ENV})
-        (self.ws_feat / "src" / "app.py").write_text("x = 'AKIAABCDEFGHIJKLMNOP'\n")  # não está no stage
+        (self.ws_feat / "src" / "app.py").write_text(f"x = '{FAKE_AWS_KEY}'\n")  # não está no stage
         self.assertEqual(self.commit("-m y")[0], "segue")
         self.assertEqual(self.commit("-am y")[0], "deny")
 
