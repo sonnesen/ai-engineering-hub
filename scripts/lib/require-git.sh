@@ -2,7 +2,7 @@
 # =============================================================================
 # require-git.sh — exige a versão mínima do git usada pelos scripts do Hub.
 #
-# Carregue com `source` depois de definir die() e warn(); não executa nada sozinho. Uso:
+# Requer bash. Carregue com `source` depois de definir die() e warn(); não executa nada sozinho. Uso:
 #   source scripts/lib/require-git.sh
 #   require_git          # encerra com erro (die) se o git faltar ou for antigo
 #
@@ -10,6 +10,12 @@
 # (2.31); prepare-workspace.sh usa `git switch` (2.23) e `worktree add --track/--no-track`.
 # Testes em tests/require_git_test.sh.
 # =============================================================================
+
+# Carregada fora do bash (ex.: `source` no zsh), pararia adiante com erros confusos.
+if [ -z "${BASH_VERSION:-}" ]; then
+  echo "scripts/lib/require-git.sh requer bash: carregue-a de um script bash (ex.: bash -c 'source scripts/lib/require-git.sh; ...')." >&2
+  return 1 2>/dev/null || exit 1
+fi
 
 GIT_MIN_VERSION="2.31"
 

@@ -116,7 +116,7 @@ pare e reporte ao usuário.
 
 ```
 .claude/    settings.json + hooks/guardrails.py (guardrails impostos ao Claude Code)
-.github/    workflows/ci.yml (roda scripts/test.sh em cada PR)
+.github/    workflows/ci.yml (roda scripts/test.sh em cada PR), dependabot.yml
 scripts/    prepare-workspace.sh, cleanup-workspace.sh, run-sensors.sh, test.sh, lib/ (detect-stack.sh, require-git.sh)
 stacks/     guias por linguagem/framework (padrões + sensores); Java = java-core + framework
 workflows/  procedimentos por tipo de tarefa

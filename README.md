@@ -25,9 +25,10 @@ ai-engineering-hub/
 ├── CLAUDE.md -> AGENTS.md    # symlink para o Claude Code
 ├── .env.example              # modelo de configuração local (copie para .env)
 ├── .claude/
-│   ├── settings.json         # registra o hook de guardrails
+│   ├── settings.json         # registra o hook de guardrails e pré-aprova os scripts do Hub
 │   └── hooks/guardrails.py   # impõe isolamento e regras de git/testes
-├── .github/workflows/ci.yml  # CI: roda scripts/test.sh em cada PR
+├── .github/workflows/ci.yml  # CI: roda scripts/test.sh em cada PR (actions fixadas por SHA)
+├── .github/dependabot.yml    # atualiza os SHAs das actions
 ├── scripts/
 │   ├── prepare-workspace.sh  # cria worktree/clone isolado
 │   ├── cleanup-workspace.sh  # remove o workspace com segurança
@@ -144,12 +145,19 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | `git commit` em branch protegida | **negada** | §4/§6 |
 | Apagar branch remota (`git push --delete`, `-d` ou `:branch`) | pede confirmação | §4 |
 | `gh pr merge`, `gh release create/delete`, `gh repo delete/archive` | pede confirmação | §4 |
+| `scripts/cleanup-workspace.sh --force` (descarta trabalho pendente), mesmo no allowlist abaixo | pede confirmação | §1 |
 | Pular testes: `-DskipTests`, `-Dmaven.test.skip`, `-DskipITs`, `gradle -x test/check`, `pytest --deselect`/`--ignore`, `--passWithNoTests`, `--testPathIgnorePatterns` | pede confirmação | §4 |
 | Pular hooks do repositório: `git commit`/`push --no-verify` (ou `commit -n`) | pede confirmação | §4 |
 
 **Branch protegida** = `main`, `master` e a branch padrão do remoto (para onde `origin/HEAD` aponta, ex.: `develop`).
 
 Quando uma ação é negada e também pede confirmação no mesmo comando, a negação prevalece.
+
+**Permissões pré-aprovadas.** O `.claude/settings.json` libera sem pedido de permissão os scripts do Hub, quando
+chamados pelo caminho relativo à raiz: `scripts/test.sh`, `tests/run.sh`, `scripts/prepare-workspace.sh`,
+`scripts/run-sensors.sh` e `scripts/cleanup-workspace.sh`. O hook continua valendo para eles (ex.: `--force` no
+cleanup pede confirmação). Atenção: o `run-sensors.sh` executa o build e os testes do repositório alvo, ou seja,
+código desse repositório. O `tests/check-docs.sh` confere que todo script liberado existe.
 
 Limitações:
 - A escrita via Bash é detectada por heurística, nos comandos listados acima. Scripts, interpretadores
@@ -310,7 +318,7 @@ cada PR e em cada push na `master`:
 | `shellcheck` | scripts e testes de shell (obrigatório no CI; local, roda se instalado) |
 | `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh` e `run-sensors.sh` (com ferramentas falsas) |
 | `tests/test_guardrails.py` | decisões do hook de guardrails (permitida, negada, pede confirmação) |
-| `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink |
+| `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink, actions do CI fixadas por SHA, scripts do allowlist existem |
 
 Os testes de shell usam um executor próprio em bash puro (`tests/run.sh`), sem dependências externas: cada
 função `test_*` de um arquivo `tests/*_test.sh` roda isolada, com diretório temporário em `$TEST_TMP`.
