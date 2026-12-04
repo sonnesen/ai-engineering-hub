@@ -388,3 +388,49 @@ test_sem_regressao_nao_grava_regressoes_tsv() {
   assert_eq 0 "$status"
   assert_not_exists "$(last_run)/regressoes.tsv"
 }
+
+# --- Contagem de testes do Gradle (JUnit XML) ------------------------------------
+gradle_project() {  # gradle falso: grava TEST-*.xml em core/build/test-results/test (FAKE_WRITE=0 não grava)
+  setup_hub; put settings.gradle "include 'core'"; put core/build.gradle 'plugins { id "java" }'
+  fake_tool gradle 'if [[ "${FAKE_WRITE:-1}" == 1 ]]; then
+  d=core/build/test-results/test; mkdir -p "$d"
+  printf "<?xml version=\"1.0\"?><testsuite name=\"a.ATest\" tests=\"4\" skipped=\"1\" failures=\"${FAKE_FAILURES:-0}\" errors=\"0\"/>" > "$d/TEST-a.ATest.xml"
+  printf "<?xml version=\"1.0\"?><testsuite name=\"a.BTest\" tests=\"3\" skipped=\"0\" failures=\"0\" errors=\"0\"/>" > "$d/TEST-a.BTest.xml"
+fi
+exit "${FAKE_EXIT:-0}"'
+}
+
+test_gradle_conta_testes_pelos_relatorios_junit() {
+  gradle_project
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_FAILURES=1 FAKE_EXIT=1 "$SENSORS" "$APP"
+  assert_eq 1 "$status"
+  assert_contains "$output" "| Build + testes | \`gradle check\` | vermelho (saída 1): 5 passando, 1 falhando, 1 pulados |"
+  assert_contains "$(cat "$(last_run)/resultados.tsv")" "passando=5 falhando=1 pulados=1"
+}
+
+test_gradle_up_to_date_com_build_verde_usa_o_cache() {
+  gradle_project
+  sensors "$APP"; sleep 1
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_WRITE=0 "$SENSORS" "$APP"  # tarefa test UP-TO-DATE
+  assert_eq 0 "$status"
+  assert_contains "$output" "verde: 6 passando, 1 pulados (inclui resultados do cache do Gradle)"
+}
+
+test_gradle_com_build_vermelho_ignora_xml_antigo() {
+  gradle_project
+  sensors "$APP"; sleep 1
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_WRITE=0 FAKE_EXIT=1 "$SENSORS" "$APP"  # ex.: falha de compilação
+  assert_eq 1 "$status"
+  assert_contains "$output" "| Build + testes | \`gradle check\` | vermelho (saída 1) |"
+}
+
+test_gradle_regressao_de_testes_pulados() {
+  gradle_project
+  sensors "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  fake_tool gradle 'd=core/build/test-results/test; mkdir -p "$d"; rm -f "$d"/*.xml
+printf "<testsuites><testsuite name=\"a.ATest\" tests=\"7\" skipped=\"3\" failures=\"0\" errors=\"0\"/></testsuites>" > "$d/TEST-a.ATest.xml"'
+  sensors "$APP" --baseline "$baseline"
+  assert_eq 3 "$status"
+  assert_contains "$output" "(passando 6 → 4; pulados 1 → 3)"
+}

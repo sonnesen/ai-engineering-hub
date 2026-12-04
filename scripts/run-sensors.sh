@@ -28,6 +28,9 @@
 #   ("passando=N falhando=N pulados=N cobertura=N.N", só as encontradas).
 #   regressoes.tsv (só com --baseline e regressão): sensor e motivos; o list-workspaces.sh o lê.
 #
+# Testes: contagem pelo log (Maven, pytest, jest, vitest, node --test); no Gradle, pelos
+# relatórios JUnit XML de build/test-results.
+#
 # Cobertura de linhas em %: relatório XML/CSV do JaCoCo (no Gradle, habilite reports.xml),
 # linha TOTAL do pytest-cov e linha "All files" do jest/vitest (com cobertura ligada).
 #
@@ -259,6 +262,50 @@ test_counts() {
   $found && printf '%s %s %s' "$passed" "$failed" "$skipped"
 }
 
+# Testes dos relatórios JUnit XML do Gradle (build/test-results/<tarefa>/TEST-*.xml), já que o log não
+# traz contagem: "<passando> <falhando> <pulados> <cache>" (vazio se não houver). Uma pasta de tarefa
+# entra se tiver XML desta execução (mais novo que <marcador>) ou se o build passou (<saída> 0): XML
+# antigo, aí, é de tarefa UP-TO-DATE/FROM-CACHE e vale para o código atual (<cache> = 1). Com o build
+# vermelho, XML antigo pode ser de outra versão do código (ex.: a compilação falhou) e é ignorado.
+junit_counts() {  # <pasta> <marcador> <saída do sensor>
+  python3 - "$1" "$2" "$3" <<'PY'
+import os, sys
+import xml.etree.ElementTree as ET
+
+root, since, exit_code = sys.argv[1], os.path.getmtime(sys.argv[2]), int(sys.argv[3])
+task_dirs = []
+for dirpath, dirnames, filenames in os.walk(root):
+    dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", "src", ".gradle")]
+    if os.path.basename(os.path.dirname(dirpath)) == "test-results" and \
+            os.path.basename(os.path.dirname(os.path.dirname(dirpath))) == "build":
+        xmls = [os.path.join(dirpath, f) for f in filenames if f.startswith("TEST-") and f.endswith(".xml")]
+        if xmls:
+            task_dirs.append(xmls)
+passed = failed = skipped = 0
+found = cached = False
+for xmls in task_dirs:
+    fresh = any(os.path.getmtime(x) >= since for x in xmls)
+    if not fresh and exit_code != 0:
+        continue
+    for path in xmls:
+        try:
+            top = ET.parse(path).getroot()
+        except (ET.ParseError, OSError):
+            continue
+        for suite in ([top] if top.tag == "testsuite" else top.findall("testsuite")):
+            try:
+                tests, fail = int(suite.get("tests", 0)), int(suite.get("failures", 0)) + int(suite.get("errors", 0))
+                skip = int(suite.get("skipped", 0))
+            except ValueError:
+                continue
+            found = True
+            failed += fail; skipped += skip; passed += tests - fail - skip
+    cached = cached or not fresh
+if found:
+    print(passed, failed, skipped, int(cached))
+PY
+}
+
 # Cobertura de linhas (%) impressa no log: pytest-cov ("TOTAL  120  10  92%") ou
 # jest/vitest ("All files |  85.71 |  66.6 |  100 |  85.71 |", 5º campo = % Lines).
 coverage_from_log() {
@@ -359,12 +406,14 @@ for i in "${!P_NAME[@]}"; do
   esac
   details=() metrics=() coverage=""
   if [[ "$name" == Testes* || "$name" == "Build + testes"* ]]; then
-    counts="$(test_counts "$log_file")"
+    counts="$(test_counts "$log_file")" from_cache=0
+    [[ -n "$counts" || "$cmd" != *gradle* ]] || counts="$(junit_counts "$DIR" "$MARKER" "$code")"
     if [[ -n "$counts" ]]; then
-      read -r n_pass n_fail n_skip <<< "$counts"
+      read -r n_pass n_fail n_skip from_cache <<< "$counts"
       text="$n_pass passando"
       [[ $n_fail -gt 0 ]] && text+=", $n_fail falhando"
       [[ $n_skip -gt 0 ]] && text+=", $n_skip pulados"
+      [[ "${from_cache:-0}" == 1 ]] && text+=" (inclui resultados do cache do Gradle)"
       details+=("$text"); metrics+=("passando=$n_pass" "falhando=$n_fail" "pulados=$n_skip")
     fi
     coverage="$(coverage_from_log "$log_file")"
