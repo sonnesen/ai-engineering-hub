@@ -101,3 +101,19 @@ Acrescente linhas para sensores rodados à parte (ex.: build nativo).>
 ## Não atualizadas
 - <dependência>: <motivo do bloqueio>
 ```
+
+**Configuração de CI** (`workflows/ci-setup.md`)
+```markdown
+## Plano × workflow
+| Sensor (run-sensors.sh --dry-run) | Passo no CI | Observação |
+|---|---|---|
+|  |  | <entrou / não configurado: fica como recomendação> |
+
+## Ambiente
+- Runtime: <versão> (de <arquivo de origem>)
+- Actions: <action> <versão> (`<sha>`)
+- Serviços/segredos: <nenhum / quais e por quê, confirmados com o usuário>
+
+## Execução do CI
+- <link da execução no PR>: <verde; contagens iguais às da baseline local>
+```

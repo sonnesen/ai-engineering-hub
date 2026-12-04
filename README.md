@@ -58,7 +58,8 @@ ai-engineering-hub/
 │   ├── feature.md
 │   ├── refactor-legacy.md
 │   ├── repo-audit.md
-│   └── dependency-upgrade.md
+│   ├── dependency-upgrade.md
+│   └── ci-setup.md
 └── workspace/                # gerado sob demanda; ignorado pelo git
 ```
 
@@ -286,6 +287,10 @@ Abra o agente (ex.: `claude`) **na raiz deste Hub** e peça:
 **Atualização de dependências**
 > No repositório `cloud-parking`, atualize o Spring Boot para a última 3.x seguindo `workflows/dependency-upgrade.md`.
 > Branch `build/spring-boot-3`. Valide contratos da API e abra um PR.
+
+**Configuração de CI**
+> Configure o CI do repositório `academia-digital` seguindo `workflows/ci-setup.md`: rode os mesmos sensores
+> que o projeto já tem, em cada PR. Branch `ci/github-actions`.
 
 **Correção de bug**
 > No repositório `bookstore`, o total do pedido ignora o desconto quando há mais de um cupom. Corrija seguindo
