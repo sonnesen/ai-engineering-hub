@@ -13,6 +13,12 @@
 # Regras em AGENTS.md §2. Testes em tests/detect_stack_test.sh.
 # =============================================================================
 
+# Carregada fora do bash (ex.: `source` no zsh), pararia adiante com erros confusos.
+if [ -z "${BASH_VERSION:-}" ]; then
+  echo "scripts/lib/detect-stack.sh requer bash: carregue-a de um script bash (ex.: bash -c 'source scripts/lib/detect-stack.sh; ...')." >&2
+  return 1 2>/dev/null || exit 1
+fi
+
 # Subpastas ignoradas por detect_modules (dependências, saídas de build, IDE, CI).
 DETECT_SKIP_DIRS=" node_modules target build dist out vendor bin obj docs "
 

@@ -192,3 +192,16 @@ test_modulos_sem_stack_nao_aparecem() {
   put notas/a.txt 'x'
   assert_eq "" "$(modules)"
 }
+
+# --- Fora do bash: para com mensagem clara (ex.: `source` no zsh) -------------
+test_detect_stack_fora_do_bash_para_com_mensagem() {
+  local sh_bin
+  for sh_bin in dash zsh; do
+    command -v "$sh_bin" >/dev/null 2>&1 || continue
+    # O source falha (status 1) antes do código só de bash; o shell de quem chamou segue vivo.
+    run "$sh_bin" -c ". '$HUB_ROOT/scripts/lib/detect-stack.sh'; echo \"source=\$?\""
+    assert_contains "$output" "requer bash"
+    assert_contains "$output" "source=1"
+    [[ "$output" != *"bad option"* && "$output" != *"rror"* ]] || fail "$sh_bin: erro além da mensagem: $output"
+  done
+}
