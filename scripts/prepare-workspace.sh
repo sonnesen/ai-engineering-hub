@@ -207,6 +207,20 @@ else
 fi
 
 STACK="$(detect_stack "$DEST")"
+UNSUPPORTED="$(detect_unsupported "$DEST")"
+# Nada reconhecido na raiz (ex.: monorepo) → detecta cada subpasta de 1º nível.
+MODULES=""
+if [[ "$STACK" == "desconhecida" && -z "$UNSUPPORTED" ]]; then
+  MODULES="$(detect_modules "$DEST")"
+fi
+
+GUIDES=()      # guias a carregar (sem repetição, na ordem em que aparecem)
+NO_GUIDE=()    # stacks reconhecidas sem guia
+add_guides()   { local s; for s in $1; do [[ " ${GUIDES[*]} " == *" $s "* ]]   || GUIDES+=("$s"); done; }
+add_no_guide() { local s; for s in $1; do [[ " ${NO_GUIDE[*]} " == *" $s "* ]] || NO_GUIDE+=("$s"); done; }
+
+[[ "$STACK" != "desconhecida" ]] && add_guides "$STACK"
+add_no_guide "$UNSUPPORTED"
 
 echo
 log "Workspace pronto."
@@ -215,14 +229,33 @@ cat <<EOF
   Repositório : ${GITHUB_OWNER:-?}/$REPO_NAME
   Branch      : $BRANCH_NAME (base: $BASE_REF)
   Caminho     : $DEST
-  Stack(s)    : $STACK
 EOF
-if [[ "$STACK" != "desconhecida" ]]; then
+if [[ -n "$MODULES" ]]; then
+  echo "  Stack(s)    : desconhecida na raiz; módulos detectados:"
+  while IFS= read -r line; do
+    # Tab é espaço em branco para o IFS (colunas vazias sumiriam); separa por '|'.
+    IFS='|' read -r module module_stacks module_unsupported <<< "${line//$'\t'/|}"
+    label="$module_stacks"
+    [[ -n "$module_unsupported" ]] && label="${label:+$label }$module_unsupported (sem guia)"
+    printf '                %-24s %s\n' "$module/" "$label"
+    add_guides "$module_stacks"
+    add_no_guide "$module_unsupported"
+  done <<< "$MODULES"
+else
+  echo "  Stack(s)    : $STACK${UNSUPPORTED:+ (sem guia: $UNSUPPORTED)}"
+fi
+if [[ ${#GUIDES[@]} -gt 0 ]]; then
   echo "  Guias       :"
-  for s in $STACK; do
+  for s in "${GUIDES[@]}"; do
     echo "                $HUB_ROOT/stacks/$s.md"
   done
-else
+fi
+if [[ -n "$MODULES" ]]; then
+  warn "Monorepo: confirme com o usuário quais módulos serão alterados e carregue só os guias deles (AGENTS.md §2)."
+fi
+if [[ ${#NO_GUIDE[@]} -gt 0 ]]; then
+  warn "Stack sem guia no Hub (${NO_GUIDE[*]}): não siga sem guia; confirme com o usuário como prosseguir (AGENTS.md §2)."
+elif [[ ${#GUIDES[@]} -eq 0 ]]; then
   warn "Stack não detectada automaticamente. Inspecione o repositório antes de prosseguir."
 fi
 echo
