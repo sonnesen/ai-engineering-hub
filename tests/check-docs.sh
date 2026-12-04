@@ -9,6 +9,8 @@
 #   3. Todo guia em stacks/ aparece no AGENTS.md e no README.md.
 #   4. Todo workflow em workflows/ aparece no AGENTS.md.
 #   5. Toda stack que o detect-stack.sh pode emitir tem um guia em stacks/.
+#   6. Todo workflow que abre PR (gh pr create) cita templates/pr-body.md, e todo
+#      workflow citado no modelo existe.
 # =============================================================================
 set -euo pipefail
 
@@ -22,10 +24,10 @@ if [[ ! -L CLAUDE.md || "$(readlink CLAUDE.md)" != "AGENTS.md" ]]; then
 fi
 
 # 2. Caminhos citados existem
-docs=(AGENTS.md README.md stacks/*.md workflows/*.md)
+docs=(AGENTS.md README.md stacks/*.md workflows/*.md templates/*.md)
 while IFS= read -r path; do
   [[ -e "$path" ]] || err "caminho citado não existe: $path"
-done < <(grep -ohE '(stacks|workflows)/[a-z0-9-]+\.md|scripts/[a-z0-9/_-]+\.sh|\.claude/[a-z0-9/_.-]+\.(json|py)' \
+done < <(grep -ohE '(stacks|workflows|templates)/[a-z0-9-]+\.md|scripts/[a-z0-9/_-]+\.sh|\.claude/[a-z0-9/_.-]+\.(json|py)' \
            "${docs[@]}" | sort -u)
 
 # 3. Guias de stack citados no AGENTS.md e no README.md
@@ -44,6 +46,13 @@ done
 while IFS= read -r stack; do
   [[ -f "stacks/$stack.md" ]] || err "detect-stack.sh emite '$stack', mas stacks/$stack.md não existe"
 done < <(grep -ohE '(stacks\+=|stacks=)\("[a-z-]+"\)' scripts/lib/detect-stack.sh | grep -oE '"[a-z-]+"' | tr -d '"' | sort -u)
+
+# 6. Workflows que abrem PR seguem o modelo de corpo de PR
+for wf in workflows/*.md; do
+  if grep -q 'gh pr create' "$wf" && ! grep -q 'templates/pr-body.md' "$wf"; then
+    err "$wf abre PR, mas não cita templates/pr-body.md"
+  fi
+done
 
 if [[ $errors -gt 0 ]]; then
   printf '%d problema(s) de coerência na documentação.\n' "$errors" >&2

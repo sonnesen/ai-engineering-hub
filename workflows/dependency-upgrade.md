@@ -69,7 +69,7 @@ Regras:
 
 ## Passo 5 — Entrega
 
-`gh pr create` com:
+`gh pr create`. Corpo no formato de `templates/pr-body.md` (seção "Atualização de dependências"), com:
 - Tabela `dependência | de | para | tipo (patch/minor/major)`.
 - Breaking changes tratadas e links de changelog.
 - Itens não atualizados e motivo (bloqueios).

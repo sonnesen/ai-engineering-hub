@@ -53,7 +53,7 @@ Regras:
 
 ## Passo 5 — Entrega
 
-`git push -u origin <branch>` e `gh pr create` com:
+`git push -u origin <branch>` e `gh pr create`. Corpo no formato de `templates/pr-body.md` (seção "Feature nova"), com:
 - Requisito e critérios de aceitação (link da issue, se houver; `Closes #N`).
 - O que foi implementado e decisões de desenho.
 - Mudanças de contrato, migrations e configuração nova.

@@ -35,6 +35,7 @@ ai-engineering-hub/
 │   └── lib/
 │       ├── detect-stack.sh   # detecção de stack (usada pelo prepare)
 │       └── require-git.sh    # exige git >= 2.31 (usada pelo prepare e pelo cleanup)
+├── templates/pr-body.md      # modelo de corpo de PR para os repositórios alvo
 ├── tests/                    # testes dos scripts, do hook e da documentação
 ├── stacks/                   # guias por linguagem/framework (padrões + sensores)
 │   ├── java-core.md          # base obrigatória para qualquer projeto Java
@@ -244,5 +245,6 @@ Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo ap
   na tabela Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/lib/detect-stack.sh`.
 - **Nova regra de detecção:** ajuste `scripts/lib/detect-stack.sh` e adicione o caso em `tests/detect_stack_test.sh`.
 - **Novo workflow:** crie `workflows/<nome>.md` com pré-requisitos, passos, critérios de parada e formato de entrega.
+  Se ele abrir PR, cite `templates/pr-body.md` e acrescente lá a seção específica (o `tests/check-docs.sh` confere).
 - Mantenha o `AGENTS.md` curto: detalhes vão para `stacks/` e `workflows/`.
 - Mudanças no próprio Hub seguem o `AGENTS.md` §6: direto na pasta do Hub, sempre em branch e com PR.
