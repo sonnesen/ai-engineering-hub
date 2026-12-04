@@ -27,7 +27,8 @@ O `prepare-workspace.sh` informa a stack detectada. Confirme e então leia **ape
 |---------------------------------------------------------|--------------------------|
 | `pom.xml`, `build.gradle`, `build.gradle.kts`           | `stacks/java-core.md` (obrigatório) + guia do framework (abaixo) |
 | `pyproject.toml`, `requirements*.txt`, `setup.py`       | `stacks/python.md`       |
-| `tsconfig.json`, `package.json`                         | `stacks/typescript.md`   |
+| `tsconfig*.json` ou dependência `typescript`            | `stacks/typescript.md`   |
+| `package.json` sem TypeScript                           | `stacks/javascript.md`   |
 
 **Java:** carregue sempre `stacks/java-core.md` e inspecione as dependências/plugins do arquivo de build
 (incluindo módulos filhos e `gradle/libs.versions.toml`) para escolher o guia do framework:
