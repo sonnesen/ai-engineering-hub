@@ -30,6 +30,13 @@ test_recusa_pasta_fora_de_workspace() {
   assert_eq 2 "$status"; assert_contains "$output" "não está dentro de workspace/"
 }
 
+test_dry_run_vale_fora_de_workspace_sem_gravar_nada() {
+  setup_hub; mkdir -p "$TEST_TMP/fora"; printf '<project/>\n' > "$TEST_TMP/fora/pom.xml"
+  sensors "$TEST_TMP/fora" --dry-run
+  assert_eq 0 "$status"; assert_contains "$output" "Build + testes	mvn -B clean verify"
+  assert_not_exists "$WS/.sensors"
+}
+
 test_stack_sem_guia_retorna_2() {
   setup_hub; put go.mod 'module app'
   plan

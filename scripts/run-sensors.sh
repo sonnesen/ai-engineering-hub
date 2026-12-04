@@ -8,12 +8,12 @@
 # uma tabela pronta para a seção "Evidência dos sensores" de templates/pr-body.md.
 #
 # Não instala dependências, não roda builds nativos (só se pedidos ou no CI, ver
-# guias de framework) e só aceita pastas dentro de workspace/.
+# guias de framework) e só executa em pastas dentro de workspace/ (--dry-run: qualquer pasta).
 #
 # Uso:
 #   scripts/run-sensors.sh [<pasta>] [--baseline <execução>] [--dry-run] [--timeout <min>]
 #
-#   <pasta>       workspace ou módulo dentro dele (padrão: pasta atual)
+#   <pasta>       workspace ou módulo dentro dele (padrão: pasta atual); com --dry-run, qualquer pasta
 #   --baseline    pasta (ou resultados.tsv) de uma execução anterior: a tabela
 #                 ganha as colunas Baseline e Resultado
 #   --dry-run     só mostra o plano, sem executar
@@ -56,14 +56,16 @@ TARGET="${TARGET:-$PWD}"
 [[ -d "$TARGET" ]] || die "Pasta não encontrada: $TARGET"
 DIR="$(realpath "$TARGET")"
 WS_REAL="$(realpath -m "$WORKSPACE_DIR")"
+# Executar sensores roda código do repositório: só dentro de workspace/. O --dry-run só lê
+# arquivos e mostra o plano, então vale para qualquer pasta (ex.: o inventory.sh).
 case "$DIR" in
   "$WS_REAL"/*) ;;
-  *) die "Recusado: '$DIR' não está dentro de workspace/. Prepare um com scripts/prepare-workspace.sh." ;;
+  *) $DRY_RUN || die "Recusado: '$DIR' não está dentro de workspace/. Prepare um com scripts/prepare-workspace.sh." ;;
 esac
 REL="${DIR#"$WS_REAL"/}"
 WS_NAME="${REL%%/*}"
 MODULE="${REL#"$WS_NAME"}"; MODULE="${MODULE#/}"
-[[ "$WS_NAME" != .* ]] || die "Recusado: '$DIR' não é um workspace."
+$DRY_RUN || [[ "$WS_NAME" != .* ]] || die "Recusado: '$DIR' não é um workspace."
 
 BASELINE_TSV=""
 if [[ -n "$BASELINE" ]]; then
