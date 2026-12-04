@@ -17,6 +17,9 @@ Regras:
     - git push --all                             -> pede confirmação
     - git push para branch protegida             -> nega (HEAD/@ resolvidos para a branch atual)
     - git commit em branch protegida             -> nega
+    - apagar branch remota (--delete, :branch)   -> pede confirmação
+    - gh pr merge, gh release create/delete,
+      gh repo delete/archive                     -> pede confirmação
   Branch protegida = main, master e a branch padrão do remoto (<remote>/HEAD, ex.: develop).
     - comandos que pulam testes                  -> pede confirmação
 
@@ -176,10 +179,16 @@ def split_segments(command):
             yield tokens
 
 
+def strip_env_assignments(tokens):
+    """Remove atribuições iniciais (VAR=x comando ...)."""
+    while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
+        tokens = tokens[1:]
+    return tokens
+
+
 def parse_git(tokens, cwd):
     """Retorna (subcomando, args, diretório) se o comando for git; senão None."""
-    while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):  # VAR=x git ...
-        tokens = tokens[1:]
+    tokens = strip_env_assignments(tokens)
     if not tokens or os.path.basename(tokens[0]) != "git":
         return None
     i, directory = 1, cwd
@@ -220,7 +229,11 @@ def check_git_push(args, directory):
     positional = [a for a in args if not a.startswith("-")]
     refspecs = positional[1:]  # o primeiro posicional é o remoto
     protected = protected_branches(directory, positional[0] if positional else "origin")
+    deleting = any(a in ("--delete", "-d") for a in args)
     for ref in refspecs:
+        if deleting or ref.startswith(":"):
+            decide("ask", f"AGENTS.md §4: apagar a branch remota '{push_target(ref, directory)}' é "
+                          f"irreversível e exige confirmação do usuário.")
         if ref.startswith("+"):
             decide("deny", f"AGENTS.md §4: refspec forçado '{ref}' equivale a git push --force.")
         target = push_target(ref, directory)
@@ -231,6 +244,26 @@ def check_git_push(args, directory):
         branch = current_branch(directory)
         if branch in protected:
             decide("deny", f"AGENTS.md §4: a branch atual é '{branch}'; push para ela é proibido.")
+
+
+# gh <grupo> <ação> irreversíveis ou externos (AGENTS.md §4: exigem confirmação do usuário).
+GH_IRREVERSIBLE = {
+    ("pr", "merge"): "merge de PR",
+    ("release", "create"): "criação de release",
+    ("release", "delete"): "remoção de release",
+    ("repo", "delete"): "remoção de repositório",
+    ("repo", "archive"): "arquivamento de repositório",
+}
+
+
+def check_gh(tokens):
+    tokens = strip_env_assignments(tokens)
+    if not tokens or os.path.basename(tokens[0]) != "gh":
+        return
+    action = GH_IRREVERSIBLE.get(tuple(tokens[1:3]))
+    if action:
+        decide("ask", f"AGENTS.md §4: {action} ('{' '.join(tokens[:3])}') é irreversível ou externo e "
+                      f"exige confirmação do usuário.")
 
 
 def gradle_skipped_task(tokens):
@@ -261,6 +294,7 @@ def check_bash(tool_input, cwd):
         if tokens[0] == "cd" and len(tokens) > 1:  # cd repo && git push ...
             directory = os.path.join(directory, os.path.expanduser(tokens[1]))
             continue
+        check_gh(tokens)
         skipped = gradle_skipped_task(tokens)
         if skipped:
             ask_skip_tests(skipped)

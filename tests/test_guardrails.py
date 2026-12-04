@@ -212,6 +212,28 @@ class GuardrailsTest(unittest.TestCase):
         # ws_feat tem main como padrão: develop é uma branch comum.
         self.assertEqual(self.bash("git push origin develop", cwd=self.ws_feat), "segue")
 
+    # --- ações irreversíveis ----------------------------------------------
+    def test_gh_pr_merge_pede_confirmacao(self):
+        self.assertEqual(self.bash("gh pr merge 12 --squash --delete-branch"), "ask")
+
+    def test_gh_release_create_pede_confirmacao(self):
+        self.assertEqual(self.bash("GH_REPO=x/y gh release create v1.0.0"), "ask")
+
+    def test_gh_repo_delete_pede_confirmacao(self):
+        self.assertEqual(self.bash("gh repo delete x/y --yes"), "ask")
+
+    def test_gh_pr_create_e_view_seguem(self):
+        self.assertEqual(self.bash("gh pr create --fill && gh pr view 12 && gh release list"), "segue")
+
+    def test_apagar_branch_remota_com_delete_pede_confirmacao(self):
+        self.assertEqual(self.bash("git push origin --delete feat/x", cwd=self.ws_feat), "ask")
+
+    def test_apagar_branch_remota_com_dois_pontos_pede_confirmacao(self):
+        self.assertEqual(self.bash("git push origin :feat/x", cwd=self.ws_feat), "ask")
+
+    def test_apagar_branch_padrao_e_negado(self):
+        self.assertEqual(self.bash("git push origin --delete main", cwd=self.ws_feat), "deny")
+
     # --- pular testes -------------------------------------------------------
     def test_maven_sem_pular_testes_segue(self):
         self.assertEqual(self.bash("./mvnw clean verify"), "segue")
