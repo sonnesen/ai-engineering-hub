@@ -11,7 +11,7 @@
 
 ## Passo 1 — Baseline verde
 
-1. Rode todos os sensores. Baseline vermelha → **pare e reporte**.
+1. Rode todos os sensores: `scripts/run-sensors.sh workspace/<repo>-<branch>` (em monorepo, por módulo) e guarde a pasta de resultados que ele imprime: é a baseline. Baseline vermelha → **pare e reporte**.
 2. Registre o estado do contrato público para comparação posterior:
    - OpenAPI gerado (arquivo `openapi.yaml` ou endpoint do framework: Spring/springdoc `/v3/api-docs`,
      Quarkus `/q/openapi`, Micronaut `META-INF/swagger/*.yml` gerado na compilação em `target/` ou `build/`),
@@ -44,7 +44,7 @@ Ferramentas de migração automática são bem-vindas, mas seu resultado deve se
 Para cada item/grupo do plano:
 
 1. Altere a versão (e o lockfile, com o gerenciador oficial — nunca edite lockfile à mão).
-2. Rode os sensores completos.
+2. Rode os sensores completos: `scripts/run-sensors.sh workspace/<repo>-<branch> --baseline <pasta da baseline>`.
 3. Verde → commit `build(deps): atualiza <dep> de X para Y`.
 4. Vermelho → aplique as adaptações necessárias no código (commits `refactor:`/`fix:` separados e explicados).
    Mesmo sensor falhando 3 vezes → reverta a atualização daquele item, registre o bloqueio e siga para o próximo.
@@ -63,8 +63,9 @@ Regras:
   - Quarkus: propriedades ajustadas pelo `quarkus update` e avisos de configuração desconhecida no startup;
   - Micronaut 4: Micronaut Serialization no lugar de Jackson (`@Serdeable`), validação em módulo próprio
     (`micronaut-validation`) e annotation processors atualizados.
-- Projeto que entrega build nativo (Quarkus, Micronaut, Spring AOT): rode o sensor nativo do guia da stack —
-  atualização de framework costuma quebrar reflection e serialização só no nativo.
+- Projeto que entrega build nativo (Quarkus, Micronaut, Spring AOT): rode o sensor nativo do guia da stack
+  (o `run-sensors.sh` não roda builds nativos) — atualização de framework costuma quebrar reflection e
+  serialização só no nativo.
 - Execute a aplicação localmente, se viável, e cheque um smoke test (health check/endpoint principal).
 
 ## Passo 5 — Entrega
@@ -73,7 +74,7 @@ Regras:
 - Tabela `dependência | de | para | tipo (patch/minor/major)`.
 - Breaking changes tratadas e links de changelog.
 - Itens não atualizados e motivo (bloqueios).
-- Evidência dos sensores e da validação de contrato.
+- Evidência dos sensores (a tabela do `run-sensors.sh --baseline`) e da validação de contrato.
 
 ## Rollback
 

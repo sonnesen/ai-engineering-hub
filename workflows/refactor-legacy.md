@@ -11,7 +11,7 @@ Refatoração e mudança de comportamento nunca ocorrem no mesmo commit.
 
 ## Passo 1 — Baseline
 
-1. Rode todos os sensores da stack e registre o resultado (testes, tempo, cobertura).
+1. Rode todos os sensores da stack: `scripts/run-sensors.sh workspace/<repo>-<branch>` (em monorepo, por módulo) e guarde a pasta de resultados que ele imprime: é a baseline (testes, tempo, cobertura).
 2. Baseline vermelha → **pare**. Reporte ao usuário; não refatore sobre build quebrado.
 
 ## Passo 2 — Identificação de code smells
@@ -46,7 +46,7 @@ Apresente o plano (ordem dos passos) antes de começar, se a refatoração for g
 Para **cada** refatoração:
 
 1. Aplique **uma** transformação (ex.: extrair um método, renomear, mover classe).
-2. Rode os sensores rápidos (compilação + testes do módulo).
+2. Rode os sensores rápidos (compilação + testes do módulo, com os comandos do guia da stack; o `run-sensors.sh` roda o conjunto completo).
 3. Verde → commit `refactor: <o que mudou>`. Vermelho → corrija ou **reverta** (`git restore`/`git reset --hard HEAD`).
 4. Repita.
 
@@ -57,7 +57,7 @@ Regras:
 
 ## Passo 5 — Validação final
 
-1. Rode **todos** os sensores da stack (build completo, lint, tipos, arquitetura, cobertura).
+1. Rode **todos** os sensores da stack (build completo, lint, tipos, arquitetura, cobertura): `scripts/run-sensors.sh workspace/<repo>-<branch> --baseline <pasta da baseline>`; a tabela mostra baseline × resultado.
 2. Cobertura das classes alteradas ≥ baseline.
 3. Revise o diff completo (`git diff origin/HEAD...`) procurando mudanças acidentais de comportamento.
 
@@ -66,7 +66,7 @@ Regras:
 `git push -u origin <branch>` e `gh pr create`. Corpo no formato de `templates/pr-body.md` (seção "Refatoração"), com:
 - Smells tratados e refatorações aplicadas.
 - Testes de caracterização adicionados.
-- Evidência dos sensores (antes × depois).
+- Evidência dos sensores (antes × depois): a tabela do `run-sensors.sh --baseline`.
 - Suspeitas de bug encontradas (não corrigidas) e próximos passos sugeridos.
 
 ## Critérios de parada

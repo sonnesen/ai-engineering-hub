@@ -15,6 +15,7 @@
 #   8. Toda stack com guia que o detect-stack.sh pode emitir tem plano no run-sensors.sh.
 #   9. Toda action dos workflows do CI está fixada por SHA completo (o Dependabot atualiza).
 #  10. Todo script no allowlist de .claude/settings.json existe e é executável.
+#  11. Todo workflow que manda rodar sensores, e o modelo de PR, citam scripts/run-sensors.sh.
 # =============================================================================
 set -euo pipefail
 
@@ -83,6 +84,13 @@ done < <(python3 -c 'import json
 for rule in json.load(open(".claude/settings.json")).get("permissions", {}).get("allow", []):
     if rule.startswith("Bash(") and rule.endswith(")"):
         print(rule[5:-1].split(":")[0].split(" ")[0])')
+
+# 11. Workflows e modelo de PR usam o run-sensors.sh (não comandos montados à mão)
+for doc in workflows/*.md templates/pr-body.md; do
+  if grep -qi 'sensores' "$doc" && ! grep -q 'run-sensors.sh' "$doc"; then
+    err "$doc fala de sensores, mas não cita scripts/run-sensors.sh"
+  fi
+done
 
 if [[ $errors -gt 0 ]]; then
   printf '%d problema(s) de coerência na documentação.\n' "$errors" >&2

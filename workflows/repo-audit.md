@@ -7,7 +7,9 @@
 - Somente leitura: nenhum commit, push ou PR. Pode-se executar build/testes/linters (geram artefatos
   locais no workspace, que é descartável).
 - Workspace: `scripts/prepare-workspace.sh <repo> audit/<aaaa-mm-dd>`.
-- Ao final, remova o workspace com `scripts/cleanup-workspace.sh` (salve o relatório antes, fora de `workspace/`, se for mantê-lo).
+- Ao final, remova o workspace com `scripts/cleanup-workspace.sh` (salve o relatório antes, fora de `workspace/`, se for mantê-lo;
+  o cleanup também apaga os resultados do `run-sensors.sh`).
+- Para escolher o que auditar entre vários repositórios, `scripts/inventory.sh` dá a visão geral (stack, atividade, CI, testes).
 - Fatos com evidência (arquivo, linha, saída de comando). Suposições marcadas como tal.
 
 ## Checklist
@@ -19,7 +21,8 @@
 - [ ] Documentação: README, como rodar, `CONTRIBUTING`, ADRs, `AGENTS.md`/`CLAUDE.md`.
 
 ### 2. Build e execução
-- [ ] O build funciona do zero? (sensor mínimo da stack)
+- [ ] O build funciona do zero? Rode `scripts/run-sensors.sh workspace/<repo>-<branch>` (em monorepo, por módulo):
+      roda os sensores configurados e mostra os ausentes; a tabela entra no relatório.
 - [ ] Wrapper/lockfile presentes (`mvnw`, `gradlew`, `uv.lock`, `package-lock.json`...)?
 - [ ] CI configurado (`.github/workflows/`)? O que ele executa?
 - [ ] Containerização (`Dockerfile`, `docker-compose`)?
@@ -30,6 +33,9 @@
 - [ ] Cobertura (se mensurável) e módulos críticos sem testes.
 
 ### 4. Sensores ausentes
+`scripts/run-sensors.sh <pasta> --dry-run` lista o plano da stack: o que aparece como "não configurado" é sensor ausente.
+Complete com os que o script não cobre (arquitetura, dependências vulneráveis):
+
 | Sensor                   | Java               | Python          | TypeScript/JS    | Presente? |
 |--------------------------|--------------------|-----------------|------------------|-----------|
 | Formatação               | Spotless           | ruff format     | Prettier         |           |

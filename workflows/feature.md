@@ -12,7 +12,7 @@ seguindo as convenções do projeto e sem quebrar contratos existentes.
 
 ## Passo 1 — Baseline
 
-1. Rode os sensores da stack e registre o resultado.
+1. Rode os sensores da stack: `scripts/run-sensors.sh workspace/<repo>-<branch>` (em monorepo, por módulo) e guarde a pasta de resultados que ele imprime: é a baseline.
 2. Baseline vermelha → **pare e reporte**; não construa sobre build quebrado.
 
 ## Passo 2 — Descoberta e desenho
@@ -32,7 +32,7 @@ Para cada fatia da feature:
 
 1. Escreva o teste do comportamento esperado (antes ou junto do código — o teste faz parte da entrega).
 2. Implemente o mínimo para o teste passar, seguindo os padrões do guia da stack.
-3. Rode os sensores rápidos (compilação + testes do módulo).
+3. Rode os sensores rápidos (compilação + testes do módulo, com os comandos do guia da stack; o `run-sensors.sh` roda o conjunto completo).
 4. Verde → commit `feat: <fatia entregue>`.
 
 Regras:
@@ -45,7 +45,7 @@ Regras:
 
 ## Passo 4 — Validação final
 
-1. Rode **todos** os sensores da stack.
+1. Rode **todos** os sensores da stack: `scripts/run-sensors.sh workspace/<repo>-<branch> --baseline <pasta da baseline>`; a tabela mostra baseline × resultado.
 2. Confira cada critério de aceitação com um teste ou evidência.
 3. Cobertura do código novo e alterado ≥ baseline.
 4. Contratos: compare com o estado anterior (OpenAPI, tipos exportados, schemas) — só mudanças intencionais.
@@ -57,7 +57,7 @@ Regras:
 - Requisito e critérios de aceitação (link da issue, se houver; `Closes #N`).
 - O que foi implementado e decisões de desenho.
 - Mudanças de contrato, migrations e configuração nova.
-- Testes adicionados e evidência dos sensores.
+- Testes adicionados e evidência dos sensores: a tabela do `run-sensors.sh --baseline`.
 - Riscos, limitações e sugestões fora do escopo.
 
 ## Critérios de parada
