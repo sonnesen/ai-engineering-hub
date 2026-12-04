@@ -6,7 +6,7 @@ Refatoração e mudança de comportamento nunca ocorrem no mesmo commit.
 ## Pré-requisitos
 
 - [ ] Workspace criado: `scripts/prepare-workspace.sh <repo> refactor/<alvo>`.
-- [ ] Guia da stack lido (`stacks/<stack>.md`).
+- [ ] Guia da stack lido (`stacks/<stack>.md`; em Java, `java-core.md` + o guia do framework).
 - [ ] Escopo definido: quais módulos/classes/funções serão refatorados (e quais **não** serão).
 
 ## Passo 1 — Baseline
