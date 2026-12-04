@@ -72,6 +72,21 @@ test_python_requirements() {
   assert_eq "python" "$(detect)"
 }
 
+test_python_pipfile() {
+  put Pipfile '[packages]'
+  assert_eq "python" "$(detect)"
+}
+
+test_python_django_so_com_manage_py() {
+  put manage.py 'os.environ.setdefault("DJANGO_SETTINGS_MODULE", "site.settings")'
+  assert_eq "python" "$(detect)"
+}
+
+test_manage_py_que_nao_e_django_nao_e_python() {
+  put manage.py 'print("x")'
+  assert_eq "desconhecida" "$(detect)"
+}
+
 test_typescript_por_tsconfig() {
   put package.json '{"name": "x"}'
   put tsconfig.json '{}'

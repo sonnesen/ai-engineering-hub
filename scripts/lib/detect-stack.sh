@@ -63,8 +63,10 @@ detect_stack() {
     read -r -a java_stacks <<< "$(detect_java_stacks "$dir")"
     stacks+=("${java_stacks[@]}")
   fi
-  if [[ -f "$dir/pyproject.toml" || -f "$dir/setup.py" || -f "$dir/setup.cfg" ]] \
-     || compgen -G "$dir/requirements*.txt" >/dev/null; then
+  # Python: manifestos (inclusive Pipfile do Pipenv) ou manage.py de um projeto Django sem manifesto.
+  if [[ -f "$dir/pyproject.toml" || -f "$dir/setup.py" || -f "$dir/setup.cfg" || -f "$dir/Pipfile" ]] \
+     || compgen -G "$dir/requirements*.txt" >/dev/null \
+     || grep -qs DJANGO_SETTINGS_MODULE "$dir/manage.py"; then
     stacks+=("python")
   fi
   # TypeScript: tsconfig*.json na raiz ou dependência "typescript"; senão, package.json é JavaScript.
