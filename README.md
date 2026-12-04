@@ -26,7 +26,10 @@ ai-engineering-hub/
 ├── .env.example              # modelo de configuração local (copie para .env)
 ├── .claude/
 │   ├── settings.json         # registra o hook de guardrails e pré-aprova os scripts do Hub
-│   └── hooks/guardrails.py   # impõe isolamento e regras de git/testes
+│   └── hooks/
+│       ├── guardrails.py     # hook: lê o evento e despacha para as regras
+│       └── hub_guardrails/   # regras por assunto (core, files, markers, changes, shell, git,
+│                             #   commit_secrets, commands, bash)
 ├── .github/workflows/ci.yml  # CI: roda scripts/test.sh em cada PR (actions fixadas por SHA)
 ├── .github/dependabot.yml    # atualiza os SHAs das actions
 ├── scripts/
@@ -405,6 +408,10 @@ Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo ap
 - **Novo framework Java:** crie `stacks/java-<framework>.md` com `java-core.md` como pré-requisito, adicione a linha
   na tabela Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/lib/detect-stack.sh`.
 - **Nova regra de detecção:** ajuste `scripts/lib/detect-stack.sh` e adicione o caso em `tests/detect_stack_test.sh`.
+- **Nova regra do hook:** coloque-a no módulo do assunto em `.claude/hooks/hub_guardrails/` (o mapa está na
+  docstring do `guardrails.py`), registre a decisão com `decide()` de `core.py`, chame-a de `files.py` (escrita
+  de arquivos) ou `bash.py` (comandos), atualize a docstring do `guardrails.py` e a tabela acima, e cubra com
+  casos em `tests/test_guardrails.py`.
 - **Novo workflow:** crie `workflows/<nome>.md` com pré-requisitos, passos, critérios de parada e formato de entrega.
   Se ele abrir PR, cite `templates/pr-body.md` e acrescente lá a seção específica (o `tests/check-docs.sh` confere).
 - Mantenha o `AGENTS.md` curto: detalhes vão para `stacks/` e `workflows/`.

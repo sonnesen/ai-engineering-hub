@@ -1,0 +1,112 @@
+"""gh irreversível, cleanup --force, testes pulados e adição de pacotes (AGENTS.md §4)."""
+import os
+import re
+
+from .core import decide
+from .shell import strip_env_assignments, strip_wrappers
+
+
+# Maven (no comando todo, para pegar também MAVEN_OPTS):
+#   -DskipTests, -DskipTests=true, -Dmaven.test.skip(=true), -Dmaven.test.skip.exec, -DskipITs
+MAVEN_SKIP_TESTS = re.compile(
+    r"-D(skipTests|maven\.test\.skip(\.exec)?|skipITs)(=(?!false\b)\S*)?(?=\s|$|['\"])")
+
+
+# Gradle (só em comandos gradle/gradlew): -x test / --exclude-task check / -x :modulo:integrationTest
+GRADLE_EXCLUDED_TASK = re.compile(r"(test|check)", re.IGNORECASE)
+
+
+PACKAGE_ADD = {  # gerenciador -> subcomandos que acrescentam pacote ao manifesto
+    "npm": {"install", "i", "add", "isntall", "in"},
+    "pnpm": {"add", "install", "i"},
+    "yarn": {"add"},
+    "bun": {"add", "install", "i"},
+    "uv": {"add"},
+    "poetry": {"add"},
+}
+
+
+def check_package_add(tokens):
+    tokens = strip_wrappers(strip_env_assignments(tokens))
+    if len(tokens) < 2:
+        return
+    tool = os.path.basename(tokens[0])
+    if tool not in PACKAGE_ADD:
+        return
+    args = tokens[1:]
+    sub_index = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
+    if sub_index is None or args[sub_index] not in PACKAGE_ADD[tool]:
+        return
+    packages = [a for a in args[sub_index + 1:] if not a.startswith("-")]
+    if tool == "uv" and args[sub_index] == "add" and not packages and "-r" in args:
+        packages = ["(de requirements)"]
+    if packages:
+        decide("ask",
+               f"AGENTS.md §4: '{tool} {args[sub_index]} {' '.join(packages)}' acrescenta dependência. Dependência "
+               f"nova só com justificativa no PR; confirme que é necessária.")
+
+
+# gh <grupo> <ação> irreversíveis ou externos (AGENTS.md §4: exigem confirmação do usuário).
+GH_IRREVERSIBLE = {
+    ("pr", "merge"): "merge de PR",
+    ("release", "create"): "criação de release",
+    ("release", "delete"): "remoção de release",
+    ("repo", "delete"): "remoção de repositório",
+    ("repo", "archive"): "arquivamento de repositório",
+}
+
+
+def check_gh(tokens):
+    tokens = strip_env_assignments(tokens)
+    if not tokens or os.path.basename(tokens[0]) != "gh":
+        return
+    action = GH_IRREVERSIBLE.get(tuple(tokens[1:3]))
+    if action:
+        decide("ask", f"AGENTS.md §4: {action} ('{' '.join(tokens[:3])}') é irreversível ou externo e "
+                      f"exige confirmação do usuário.")
+
+
+def check_cleanup_force(tokens):
+    """cleanup-workspace.sh --force descarta trabalho pendente (AGENTS.md §1): sempre confirmar,
+    mesmo com o script no allowlist de .claude/settings.json."""
+    tokens = strip_env_assignments(tokens)
+    if tokens and os.path.basename(tokens[0]) == "cleanup-workspace.sh" and "--force" in tokens:
+        decide("ask", "AGENTS.md §1: cleanup-workspace.sh --force DESCARTA trabalho pendente (alterações, "
+                      "commits não enviados, stash) e exige confirmação do usuário.")
+
+
+def gradle_skipped_task(tokens):
+    """Retorna a task de teste excluída (-x/--exclude-task) num comando gradle/gradlew, se houver."""
+    if not tokens or os.path.basename(tokens[0]) not in ("gradle", "gradlew"):
+        return None
+    for i, tok in enumerate(tokens):
+        task = None
+        if tok in ("-x", "--exclude-task") and i + 1 < len(tokens):
+            task = tokens[i + 1]
+        elif tok.startswith("--exclude-task="):
+            task = tok.split("=", 1)[1]
+        if task and GRADLE_EXCLUDED_TASK.search(task):
+            return f"{tok} {task}" if "=" not in tok else tok
+    return None
+
+
+PYTEST_SKIP_OPTIONS = ("--deselect", "--ignore", "--ignore-glob")
+
+
+JS_SKIP_OPTIONS = ("--passWithNoTests", "--testPathIgnorePatterns", "--testPathIgnorePattern")
+
+
+def skipped_by_test_runner(tokens):
+    """pytest --deselect/--ignore e jest/vitest --passWithNoTests/--testPathIgnorePatterns."""
+    is_pytest = any(os.path.basename(t) in ("pytest", "py.test") for t in tokens)
+    for tok in tokens:
+        option = tok.split("=", 1)[0]
+        if (is_pytest and option in PYTEST_SKIP_OPTIONS) or option in JS_SKIP_OPTIONS:
+            return tok
+    return None
+
+
+def ask_skip_tests(found):
+    decide("ask",
+           f"AGENTS.md §4: o comando pula testes ('{found}'). Isso não pode ser usado para fazer "
+           f"um sensor passar. Confirme se é um uso legítimo (ex.: instalar um módulo dependente).")

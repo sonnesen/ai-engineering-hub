@@ -118,7 +118,7 @@ pare e reporte ao usuário.
 ## 5. Mapa do Hub
 
 ```
-.claude/    settings.json + hooks/guardrails.py (guardrails impostos ao Claude Code)
+.claude/    settings.json + hooks/guardrails.py e hooks/hub_guardrails/ (guardrails impostos ao Claude Code)
 .github/    workflows/ci.yml (roda scripts/test.sh em cada PR), dependabot.yml
 scripts/    prepare-workspace.sh, cleanup-workspace.sh, run-sensors.sh, list-workspaces.sh, inventory.sh,
             test.sh, lib/ (config.sh, detect-stack.sh, require-git.sh)
