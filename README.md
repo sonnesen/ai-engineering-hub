@@ -23,6 +23,9 @@ Ciclo de toda tarefa: **Descoberta → Rede de segurança (testes de caracteriza
 ai-engineering-hub/
 ├── AGENTS.md                 # constituição mestre (lida por qualquer agente)
 ├── CLAUDE.md -> AGENTS.md    # symlink para o Claude Code
+├── .claude/
+│   ├── settings.json         # registra o hook de guardrails
+│   └── hooks/guardrails.py   # impõe isolamento e regras de git/testes
 ├── scripts/
 │   ├── prepare-workspace.sh  # cria worktree/clone isolado
 │   └── cleanup-workspace.sh  # remove o workspace com segurança
@@ -77,10 +80,37 @@ Ao final do `prepare-workspace.sh`, a função `detect_stack()` inspeciona o wor
   do `AGENTS.md` §2 e confirma os guias com o usuário.
 - A saída é uma **sugestão**: o agente confirma no arquivo de build se ela parecer incoerente.
 
+## Guardrails automáticos (Claude Code)
+
+Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/guardrails.py` (registrado em
+`.claude/settings.json`) verifica cada escrita de arquivo e cada comando Bash antes de rodar:
+
+| Situação | Decisão | Regra |
+|---|---|---|
+| Escrita em `workspace/` | permitida | §1 |
+| Escrita em arquivo do Hub com o Hub em `main`/`master` | **negada** | §6 |
+| Escrita em outro repositório de `$LOCAL_REPOS_DIR` | **negada** | §1 |
+| Escrita em `~/.claude/` ou no scratchpad `/tmp/claude-*` | permitida | — |
+| Escrita em qualquer outro caminho | pede confirmação | §1 |
+| `git push --force`, `-f` ou refspec `+branch` (`--force-with-lease` é permitido) | **negada** | §4 |
+| `git push` para `main`/`master` (explícito ou a partir dessas branches) | **negada** | §4 |
+| `git commit` em `main`/`master` | **negada** | §4/§6 |
+| Pular testes: `-DskipTests`, `-Dmaven.test.skip`, `-DskipITs`, `gradle -x test/check` | pede confirmação | §4 |
+
+Quando uma ação é negada e também pede confirmação no mesmo comando, a negação prevalece.
+
+Limitações:
+- Escritas feitas por comandos Bash (`sed -i`, `>`, `tee`) não são verificadas pelo hook.
+- Testes desligados no próprio `pom.xml`/`build.gradle` só aparecem na revisão do diff ou no CI.
+- Vale só para o Claude Code aberto na raiz do Hub; outros agentes seguem apenas o `AGENTS.md`.
+- Se o hook falhar (ex.: sem `python3`), a ferramenta segue sem verificação: requer `python3` ≥ 3.9.
+- Novas configurações em `.claude/` passam a valer ao reiniciar a sessão ou abrir `/hooks`.
+
 ## Pré-requisitos
 
 - `git` ≥ 2.31 (suporte a `worktree` e `--path-format`)
 - [GitHub CLI](https://cli.github.com/) autenticado: `gh auth login`
+- `python3` ≥ 3.9 (hook de guardrails do Claude Code)
 - Toolchains das stacks que for manipular (JDK, Python/uv, Node)
 
 ## Configuração

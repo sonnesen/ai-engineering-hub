@@ -85,9 +85,14 @@ regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guar
 - Ações irreversíveis ou externas (merge de PR, deletar branches remotas, releases) exigem
   confirmação do usuário.
 
+Parte destes guardrails e da §1 é imposta pelo hook `.claude/hooks/guardrails.py` (veja o README).
+Uma ação negada pelo hook **não** deve ser contornada por outro caminho (ex.: escrever via Bash):
+pare e reporte ao usuário.
+
 ## 5. Mapa do Hub
 
 ```
+.claude/    settings.json + hooks/guardrails.py (guardrails impostos ao Claude Code)
 scripts/    prepare-workspace.sh, cleanup-workspace.sh
 stacks/     guias por linguagem/framework (padrões + sensores); Java = java-core + framework
 workflows/  procedimentos por tipo de tarefa
