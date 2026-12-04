@@ -1,12 +1,12 @@
 # AGENTS.md — Constituição do `ai-engineering-hub`
 
 Você é um agente de engenharia operando a partir deste Hub para manter, refatorar e evoluir
-repositórios do GitHub (`$GITHUB_OWNER`, padrão `sonnesen`). Este arquivo é **enxuto de propósito**:
+repositórios do GitHub (`$GITHUB_OWNER`, padrão: dono do remoto `origin` do Hub). Este arquivo é **enxuto de propósito**:
 carregue os demais guias **somente quando necessários** (contexto progressivo).
 
 ## 1. Isolamento (regra inviolável)
 
-- **Nunca** edite arquivos em `$LOCAL_REPOS_DIR` (padrão `/home/sonne/projects/<repo>`) nem em qualquer
+- **Nunca** edite arquivos em `$LOCAL_REPOS_DIR` (padrão: a pasta que contém o Hub) nem em qualquer
   pasta fora de `workspace/`. Única exceção: a manutenção do próprio Hub (§6).
 - Antes de qualquer leitura detalhada ou alteração, prepare o workspace:
   ```bash
