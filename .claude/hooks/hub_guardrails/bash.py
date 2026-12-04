@@ -5,7 +5,7 @@ from .core import current_branch, decide, protected_branches
 from .shell import check_bash_writes, split_segments
 from .git import GIT_LOCATION_VARS, check_git_push, check_local_repo_git, parse_git
 from .commit_secrets import check_commit_secrets
-from .commands import MAVEN_SKIP_TESTS, ask_skip_tests, check_cleanup_force, check_gh, check_package_add, gradle_skipped_task, skipped_by_test_runner
+from .commands import MAVEN_SKIP_TESTS, ask_skip_tests, check_attempt_limit, check_cleanup_force, check_gh, check_package_add, gradle_skipped_task, skipped_by_test_runner
 
 
 def check_bash(tool_input, cwd):
@@ -26,6 +26,7 @@ def check_bash(tool_input, cwd):
         check_cleanup_force(tokens)
         check_bash_writes(tokens, directory)
         check_package_add(tokens)
+        check_attempt_limit(tokens, directory)
         skipped = gradle_skipped_task(tokens) or skipped_by_test_runner(tokens)
         if skipped:
             ask_skip_tests(skipped)

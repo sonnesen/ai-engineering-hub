@@ -545,6 +545,38 @@ class GuardrailsTest(unittest.TestCase):
         # §6 (Hub em master), e não §1: com o HUB_ROOT errado, o Hub pareceria um repositório local.
         self.assertIn("AGENTS.md §6", out["permissionDecisionReason"])
 
+    # --- limite de 3 tentativas (§4) -------------------------------------------------
+    def sensors_run(self, stamp, limit=False, module="_raiz"):
+        run = self.hub / "workspace" / ".sensors" / "repo-feat" / module / stamp
+        run.mkdir(parents=True)
+        (run / "resultados.tsv").write_text("Estilo\tx\tvermelho (saída 1)\t1s\t\n")
+        if limit:
+            (run / "limite.tsv").write_text("Estilo\t3\n")
+
+    def test_rodar_sensores_depois_do_limite_pede_confirmacao(self):
+        self.sensors_run("20260101-000000")
+        self.sensors_run("20260101-000100", limit=True)
+        for command, cwd in (("scripts/run-sensors.sh workspace/repo-feat", self.hub),
+                             ("scripts/run-sensors.sh workspace/repo-feat --baseline x --timeout 5", self.hub),
+                             (f"{self.hub}/scripts/run-sensors.sh .", self.ws_feat),
+                             (f"{self.hub}/scripts/run-sensors.sh", self.ws_feat)):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=cwd), "ask")
+
+    def test_sensores_seguem_sem_limite_na_ultima_execucao_ou_em_dry_run(self):
+        self.sensors_run("20260101-000000", limit=True)
+        self.sensors_run("20260101-000100")  # a última execução não atingiu o limite
+        self.assertEqual(self.bash("scripts/run-sensors.sh workspace/repo-feat"), "segue")
+        self.sensors_run("20260101-000200", limit=True)
+        self.assertEqual(self.bash("scripts/run-sensors.sh workspace/repo-feat --dry-run"), "segue")
+        self.assertEqual(self.bash("scripts/run-sensors.sh workspace/repo-main"), "segue")
+
+    def test_limite_vale_por_modulo(self):
+        self.sensors_run("20260101-000000", limit=True, module="api")
+        self.assertEqual(self.bash("scripts/run-sensors.sh workspace/repo-feat/api"), "ask")
+        self.assertEqual(self.bash("scripts/run-sensors.sh workspace/repo-feat/web"), "segue")
+        self.assertEqual(self.bash("scripts/run-sensors.sh workspace/repo-feat"), "segue")
+
     # --- ações irreversíveis ----------------------------------------------
     def test_gh_pr_merge_pede_confirmacao(self):
         self.assertEqual(self.bash("gh pr merge 12 --squash --delete-branch"), "ask")
