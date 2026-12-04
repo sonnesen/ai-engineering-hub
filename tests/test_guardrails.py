@@ -433,6 +433,99 @@ class GuardrailsTest(unittest.TestCase):
         local = self.projects / "outro-repo"
         self.assertEqual(self.bash(f"git -C {local} status && rm -rf build"), "segue")
 
+    # --- CI, migrations, contratos e dependências (§4) --------------------------
+    def test_arquivos_de_ci_migration_e_contrato_pedem_confirmacao(self):
+        for rel in (".github/workflows/ci.yml", ".gitlab-ci.yml", "Jenkinsfile",
+                    "src/main/resources/db/migration/V2__add_col.sql", "db/changelog/changes/001.xml",
+                    "app/migrations/0003_auto.py", "alembic/versions/abc_add.py", "prisma/schema.prisma",
+                    "api/openapi.yaml", "docs/swagger.json", "proto/order.proto", "src/schema.graphqls",
+                    "avro/Order.avsc", "svc/sub/.github/workflows/x.yaml"):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.write(self.ws_feat / rel), "ask")
+
+    def test_arquivos_parecidos_seguem(self):
+        for rel in ("src/main/java/Migration.java", "docs/ci.md", "node_modules/x/openapi.yaml",
+                    "target/classes/db/migration/V1__x.sql",
+                    "out/production/resources/config/liquibase/changelog/x.xml", "src/OpenApiConfig.java", ".github/dependabot.yml"):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.write(self.ws_feat / rel), "segue")
+
+    def test_escrita_via_bash_em_ci_pede_confirmacao(self):
+        self.assertEqual(self.bash("sed -i 's/17/21/' .github/workflows/ci.yml", cwd=self.ws_feat), "ask")
+        self.assertEqual(self.bash("echo x > notas.txt", cwd=self.ws_feat), "segue")
+
+    def manifest(self, name, before, after):
+        path = self.ws_feat / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(before)
+        return self.decide("Write", {"file_path": str(path), "content": after})
+
+    def test_dependencia_nova_pede_confirmacao(self):
+        casos = [
+            ("pom.xml", "<dependencies><dependency><groupId>a</groupId><artifactId>b</artifactId>"
+                        "<version>1</version></dependency></dependencies>",
+             "<dependencies><dependency><groupId>a</groupId><artifactId>b</artifactId><version>1</version>"
+             "</dependency><dependency><groupId>com.x</groupId><artifactId>novo</artifactId></dependency>"
+             "</dependencies>", "com.x:novo"),
+            ("build.gradle.kts", 'dependencies {\n    implementation("a:b:1")\n}\n',
+             'dependencies {\n    implementation("a:b:1")\n    testImplementation(libs.mockk)\n}\n', "libs.mockk"),
+            ("core/build.gradle", "dependencies {\n  implementation 'a:b:1'\n}\n",
+             "dependencies {\n  implementation 'a:b:1'\n  runtimeOnly 'org.postgresql:postgresql:42'\n}\n",
+             "org.postgresql:postgresql"),
+            ("gradle/profile_dev.gradle", 'dependencies {\n    compile "a:b"\n}\n',
+             'dependencies {\n    compile "a:b"\n    testCompile "junit:junit:4.12"\n}\n', "junit:junit"),
+            ("gradle/libs.versions.toml", '[libraries]\na = "x:a:1"\n', '[libraries]\na = "x:a:1"\nb = "x:b:1"\n',
+             "libraries.b"),
+            ("package.json", '{"dependencies": {"react": "^18"}}',
+             '{"dependencies": {"react": "^18"}, "devDependencies": {"left-pad": "1"}}', "left-pad"),
+            ("pyproject.toml", '[project]\nname = "x"\ndependencies = ["flask>=3"]\n',
+             '[project]\nname = "x"\ndependencies = ["flask>=3", "Requests[socks]>=2"]\n', "requests"),
+            ("pyproject.toml", '[tool.poetry.dependencies]\npython = "^3.12"\n',
+             '[tool.poetry.dependencies]\npython = "^3.12"\n\n[tool.poetry.group.dev.dependencies]\npytest = "*"\n',
+             "pytest"),
+            ("requirements-dev.txt", "pytest==8\n", "pytest==8\nhypothesis>=6\n", "hypothesis"),
+        ]
+        for name, before, after, dep in casos:
+            with self.subTest(name=name, dep=dep):
+                decision = self.manifest(name, before, after)
+                self.assertEqual(decision, "ask")
+
+    def test_trocar_versao_ou_editar_outra_parte_do_manifesto_segue(self):
+        casos = [
+            ("pom.xml", "<dependency><groupId>a</groupId><artifactId>b</artifactId><version>1</version></dependency>",
+             "<dependency><groupId>a</groupId><artifactId>b</artifactId><version>2</version></dependency>"),
+            ("build.gradle", "dependencies {\n  implementation 'a:b:1'\n}\n",
+             "dependencies {\n  implementation 'a:b:2'\n}\n"),
+            ("package.json", '{"scripts": {}, "dependencies": {"react": "^18"}}',
+             '{"scripts": {"lint": "eslint ."}, "dependencies": {"react": "^19"}}'),
+            ("pyproject.toml", '[project]\nname = "x"\ndependencies = ["flask>=3"]\n',
+             '[project]\nname = "x"\ndependencies = ["Flask>=3.1"]\n'),
+            ("requirements.txt", "pytest==8\n# hypothesis\n", "pytest==8.1\n"),
+            ("pom.xml", "<dependency><groupId>a</groupId><artifactId>b</artifactId></dependency>",
+             "<!-- <dependency><groupId>c</groupId><artifactId>d</artifactId></dependency> -->"
+             "<dependency><groupId>a</groupId><artifactId>b</artifactId></dependency>"),
+        ]
+        for name, before, after in casos:
+            with self.subTest(name=name, after=after):
+                self.assertEqual(self.manifest(name, before, after), "segue")
+
+    def test_edit_parcial_do_manifesto_compara_o_arquivo_inteiro(self):
+        (self.ws_feat / "package.json").write_text('{\n  "dependencies": {\n    "react": "^18"\n  }\n}\n')
+        self.assertEqual(self.edit('"react": "^18"', '"react": "^18",\n    "lodash": "^4"', "package.json"), "ask")
+        self.assertEqual(self.edit('"react": "^18"', '"react": "^19"', "package.json"), "segue")
+
+    def test_comando_que_adiciona_pacote_pede_confirmacao(self):
+        for command in ("npm install lodash", "npm i -D vitest", "pnpm add zod", "yarn add react-query",
+                        "uv add httpx", "poetry add --group dev pytest", "bun add hono"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=self.ws_feat), "ask")
+
+    def test_instalar_dependencias_existentes_segue(self):
+        for command in ("npm install", "npm ci", "pnpm install --frozen-lockfile", "yarn", "uv sync",
+                        "poetry install", "npm run build"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=self.ws_feat), "segue")
+
     # --- ações irreversíveis ----------------------------------------------
     def test_gh_pr_merge_pede_confirmacao(self):
         self.assertEqual(self.bash("gh pr merge 12 --squash --delete-branch"), "ask")

@@ -8,7 +8,10 @@ Sem regra aplicável, não imprime nada e a ferramenta segue o fluxo normal.
 Regras:
   Escrita de arquivos (Edit/Write/MultiEdit/NotebookEdit) — AGENTS.md §1 e §6
     - dentro de workspace/                       -> segue; pede confirmação se acrescentar
-      marcadores que desligam sensores (@Disabled, it.skip, # type: ignore, eslint-disable...)
+      marcadores que desligam sensores (@Disabled, it.skip, # type: ignore, eslint-disable...),
+      se mexer em CI, migration/schema de banco ou contrato (OpenAPI, proto, GraphQL, Avro...)
+      ou se acrescentar dependência a um manifesto (pom, Gradle, package.json, pyproject,
+      requirements); trocar a versão de uma dependência existente segue
     - dentro do Hub, fora de workspace/          -> nega se o Hub estiver na branch protegida
     - .claude/hooks/ e .claude/settings*.json do Hub -> pede confirmação (o hook se protege)
     - outro repositório de $LOCAL_REPOS_DIR      -> nega
@@ -29,11 +32,13 @@ Regras:
     - escrita via Bash em $LOCAL_REPOS_DIR (fora do Hub) -> nega
       (heurística: >, >>, tee, rm, mv, cp, ln, touch, mkdir, chmod, sed -i, perl -i, dd of=)
   Branch protegida = main, master e a branch padrão do remoto (<remote>/HEAD, ex.: develop).
+    - adicionar pacote (npm/pnpm/yarn/bun add|install <pacote>, uv/poetry add) -> pede confirmação
     - comandos que pulam testes (-DskipTests, gradle -x test, pytest --deselect/--ignore,
       --passWithNoTests, --testPathIgnorePatterns) e git commit/push --no-verify -> pede confirmação
 
 Limitação: a escrita via Bash é detectada por heurística; scripts, interpretadores
-(python -c, node -e) e find -delete não são cobertos.
+(python -c, node -e) e find -delete não são cobertos. CI, migrations e contratos escritos
+via Bash pedem confirmação; dependência nova via Bash (ex.: sed num pom), não.
 """
 import json
 import os
@@ -170,6 +175,8 @@ def check_file_write(tool_input, cwd):
 
     if is_inside(path, WORKSPACE):
         check_sensor_markers(tool_input, path)
+        check_sensitive_file(path)
+        check_new_dependencies(tool_input, path)
         return
     if is_inside(path, HUB_ROOT):
         branch = current_branch(HUB_ROOT)
@@ -250,6 +257,220 @@ def check_sensor_markers(tool_input, path):
                f"AGENTS.md §4: a edição de {path} acrescenta {', '.join(repr(m) for m in added)}, que desliga "
                f"teste, lint, tipos ou cobertura. Isso não pode ser usado para fazer um sensor passar; "
                f"confirme se é legítimo e justifique no PR.")
+
+
+# --- CI, migrations, contratos e dependências (AGENTS.md §4) ----------------
+GENERATED_DIRS = {"node_modules", ".venv", "venv", "target", "build", "out", "dist", ".git", ".gradle", "__pycache__"}
+SENSITIVE_FILES = [
+    ("configuração de CI", re.compile(
+        r"(?:^|/)(?:\.github/workflows/[^/]+\.ya?ml|\.gitlab-ci\.yml|\.gitlab/ci/.+|Jenkinsfile[^/]*|\.circleci/.+"
+        r"|azure-pipelines[^/]*\.ya?ml|\.travis\.yml|bitbucket-pipelines\.yml|\.buildkite/.+)$")),
+    ("migration/schema de banco", re.compile(
+        r"(?:^|/)(?:(?:db|database)/(?:migration|migrations|changelog)/.+|migrations/.+|alembic/versions/.+"
+        r"|liquibase/.+|flyway/.+|schema\.prisma|schema\.sql)$")),
+    ("contrato (API/eventos)", re.compile(
+        r"(?:^|/)(?:(?:openapi|swagger|asyncapi)[^/]*\.(?:ya?ml|json)|[^/]+\.(?:proto|avsc|avdl|graphqls?|wsdl))$",
+        re.IGNORECASE)),
+]
+
+
+def workspace_relative(path):
+    """Caminho dentro do repositório do workspace (sem workspace/<repo>-<branch>/), ou None."""
+    if not is_inside(path, WORKSPACE):
+        return None
+    parts = os.path.relpath(path, WORKSPACE).split(os.sep)[1:]
+    if not parts or any(p in GENERATED_DIRS for p in parts[:-1]):
+        return None
+    return "/".join(parts)
+
+
+def sensitive_kind(path):
+    rel = workspace_relative(path)
+    if rel:
+        for kind, pattern in SENSITIVE_FILES:
+            if pattern.search(rel):
+                return kind
+    return None
+
+
+def check_sensitive_file(path):
+    kind = sensitive_kind(path)
+    if kind:
+        decide("ask",
+               f"AGENTS.md §4: {path} é {kind}. CI, schemas de banco e contratos só mudam com pedido "
+               f"explícito do usuário; confirme e registre no PR (contrato: retrocompatível ou BREAKING CHANGE).")
+
+
+def file_versions(tool_input, path):
+    """(arquivo antes, arquivo depois) inteiros, simulando a edição; None se não der para saber."""
+    try:
+        if os.path.getsize(path) > MAX_EXISTING_FILE:
+            return None
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            before = fh.read()
+    except OSError:
+        before = ""
+    if "content" in tool_input:
+        return before, tool_input.get("content") or ""
+    edits = tool_input.get("edits") if "edits" in tool_input else [tool_input]
+    after = before
+    for e in edits or []:
+        old, new = e.get("old_string"), e.get("new_string")
+        if old is None or new is None or old not in after:
+            return None  # a edição vai falhar: o Edit não aplica nada
+        after = after.replace(old, new) if e.get("replace_all") else after.replace(old, new, 1)
+    return before, after
+
+
+def normalize_py(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+PY_REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+
+
+def py_names(requirements):
+    names = set()
+    for req in requirements or []:
+        m = PY_REQUIREMENT.match(req) if isinstance(req, str) else None
+        if m:
+            names.add(normalize_py(m.group(1)))
+    return names
+
+
+def deps_pyproject(text):
+    try:
+        import tomllib
+        data = tomllib.loads(text)
+    except Exception:  # sem tomllib (< 3.11) ou TOML inválido no meio da edição
+        return None
+    names = py_names(data.get("project", {}).get("dependencies"))
+    for group in list(data.get("project", {}).get("optional-dependencies", {}).values()) + \
+            list(data.get("dependency-groups", {}).values()):
+        names |= py_names(group)
+    poetry = data.get("tool", {}).get("poetry", {})
+    tables = [poetry.get("dependencies", {}), poetry.get("dev-dependencies", {})] + \
+        [g.get("dependencies", {}) for g in poetry.get("group", {}).values() if isinstance(g, dict)]
+    for table in tables:
+        names |= {normalize_py(n) for n in table if n.lower() != "python"}
+    return names
+
+
+def deps_requirements(text):
+    return py_names(line for line in text.splitlines() if not line.strip().startswith(("#", "-")))
+
+
+def deps_package_json(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    names = set()
+    for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+        if isinstance(data.get(key), dict):
+            names |= set(data[key])
+    return names
+
+
+POM_DEPENDENCY = re.compile(r"<(dependency|plugin)>(.*?)</\1>", re.DOTALL)
+POM_FIELD = re.compile(r"<(groupId|artifactId)>\s*([^<\s]+)\s*</\1>")
+
+
+def deps_pom(text):
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    names = set()
+    for _, body in POM_DEPENDENCY.findall(text):
+        fields = dict(POM_FIELD.findall(body))
+        if "artifactId" in fields:
+            names.add(f"{fields.get('groupId', 'org.apache.maven.plugins')}:{fields['artifactId']}")
+    return names
+
+
+GRADLE_DEPENDENCY = re.compile(
+    r"""^\s*(\w*(?:[Ii]mplementation|[Aa]pi|[Oo]nly|[Pp]rocessor|classpath)|(?:test)?(?:[Cc]ompile|[Rr]untime))\b\s*\(?\s*
+        (?:platform\s*\(\s*|enforcedPlatform\s*\(\s*)?
+        (?:["']([^"':]+:[^"':]+)[^"']*["']|(libs(?:\.\w+)+)|project\s*\(\s*["']([^"']+)["'])""",
+    re.MULTILINE | re.VERBOSE)
+GRADLE_PLUGIN = re.compile(r"""^\s*(?:id\s*\(?\s*["']([^"']+)["']|alias\s*\(\s*(libs\.plugins(?:\.\w+)+))""",
+                           re.MULTILINE)
+
+
+def deps_gradle(text):
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    text = re.sub(r"^\s*//.*$", "", text, flags=re.MULTILINE)
+    names = {f"{conf} {coord or alias or 'project:' + project}"
+             for conf, coord, alias, project in GRADLE_DEPENDENCY.findall(text)}
+    names |= {"plugin " + (pid or alias) for pid, alias in GRADLE_PLUGIN.findall(text)}
+    return names
+
+
+def deps_version_catalog(text):
+    try:
+        import tomllib
+        data = tomllib.loads(text)
+    except Exception:
+        return None
+    return {f"{table}.{key}" for table in ("libraries", "plugins", "bundles") for key in data.get(table, {})}
+
+
+DEPENDENCY_MANIFESTS = [
+    (re.compile(r"(?:^|/)pyproject\.toml$"), deps_pyproject),
+    (re.compile(r"(?:^|/)requirements[^/]*\.(?:txt|in)$"), deps_requirements),
+    (re.compile(r"(?:^|/)package\.json$"), deps_package_json),
+    (re.compile(r"(?:^|/)pom\.xml$"), deps_pom),
+    (re.compile(r"(?:^|/)[^/]+\.gradle(?:\.kts)?$"), deps_gradle),
+    (re.compile(r"(?:^|/)[^/]+\.versions\.toml$"), deps_version_catalog),
+]
+
+
+def check_new_dependencies(tool_input, path):
+    """Pede confirmação se a edição acrescenta dependência (não se só troca a versão)."""
+    rel = workspace_relative(path)
+    if not rel:
+        return
+    parser = next((fn for pattern, fn in DEPENDENCY_MANIFESTS if pattern.search(rel)), None)
+    versions = file_versions(tool_input, path) if parser else None
+    if not versions:
+        return
+    before, after = (parser(v) for v in versions)
+    if before is None or after is None:
+        return
+    added = sorted(after - before)
+    if added:
+        shown = ", ".join(added[:8]) + (f" e mais {len(added) - 8}" if len(added) > 8 else "")
+        decide("ask",
+               f"AGENTS.md §4: a edição de {path} acrescenta dependência ({shown}). Dependência nova só com "
+               f"justificativa no PR; confirme que é necessária (atualizar versão não pede confirmação).")
+
+
+PACKAGE_ADD = {  # gerenciador -> subcomandos que acrescentam pacote ao manifesto
+    "npm": {"install", "i", "add", "isntall", "in"},
+    "pnpm": {"add", "install", "i"},
+    "yarn": {"add"},
+    "bun": {"add", "install", "i"},
+    "uv": {"add"},
+    "poetry": {"add"},
+}
+
+
+def check_package_add(tokens):
+    tokens = strip_wrappers(strip_env_assignments(tokens))
+    if len(tokens) < 2:
+        return
+    tool = os.path.basename(tokens[0])
+    if tool not in PACKAGE_ADD:
+        return
+    args = tokens[1:]
+    sub_index = next((i for i, a in enumerate(args) if not a.startswith("-")), None)
+    if sub_index is None or args[sub_index] not in PACKAGE_ADD[tool]:
+        return
+    packages = [a for a in args[sub_index + 1:] if not a.startswith("-")]
+    if tool == "uv" and args[sub_index] == "add" and not packages and "-r" in args:
+        packages = ["(de requirements)"]
+    if packages:
+        decide("ask",
+               f"AGENTS.md §4: '{tool} {args[sub_index]} {' '.join(packages)}' acrescenta dependência. Dependência "
+               f"nova só com justificativa no PR; confirme que é necessária.")
 
 
 # --- Bash --------------------------------------------------------------------
@@ -532,6 +753,8 @@ def check_bash_writes(tokens, directory):
                    f"alvo só são alterados dentro de workspace/ (scripts/prepare-workspace.sh <repo> <branch>).")
         elif is_guardrail_config(path):
             ask_guardrail_change(path)
+        else:
+            check_sensitive_file(path)
 
 
 # --- Segredos no commit (AGENTS.md §4) -------------------------------------
@@ -668,6 +891,7 @@ def check_bash(tool_input, cwd):
         check_gh(tokens)
         check_cleanup_force(tokens)
         check_bash_writes(tokens, directory)
+        check_package_add(tokens)
         skipped = gradle_skipped_task(tokens) or skipped_by_test_runner(tokens)
         if skipped:
             ask_skip_tests(skipped)
