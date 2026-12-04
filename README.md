@@ -312,6 +312,9 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
 |---|---|---|---|
 | Formatação | — | não configurado (sem Spotless no build) | não configurado (sem Spotless no build) |
 | Build + testes | `./mvnw -B clean verify` | verde: 36 passando | verde: 38 passando |
+| Cobertura | `./mvnw -B jacoco:report` | verde: 81,4% das linhas cobertas | verde: 79,0% das linhas cobertas ⚠️ **regressão** (cobertura 81,4% → 79,0%) |
+
+**Regressões em relação à baseline: 1** (motivo na coluna Resultado).
 ```
 
 - A tabela sai no formato da seção "Evidência dos sensores" do `templates/pr-body.md`. Com `--baseline <execução>`,
@@ -319,10 +322,19 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
 - Resultados por sensor: `verde`, `vermelho (saída N)`, `indisponível (comando não encontrado)`, `tempo esgotado`
   (`--timeout`, padrão 30 min) ou `não configurado (...)`. Nos testes, conta passando/falhando/pulados a partir da
   saída do Maven (Surefire/Failsafe), pytest, jest, vitest e `node --test`. Gradle não imprime contagem.
+- Cobertura de linhas em %: dos relatórios XML/CSV do JaCoCo gerados na execução (agregado, se houver; senão, soma
+  dos módulos; no Gradle o XML vem desligado, habilite `reports.xml.required`), da linha `TOTAL` do pytest-cov e da
+  linha "All files" do jest/vitest (coluna `% Lines`, quando o script de teste liga a cobertura).
+- Com `--baseline`, marca **regressão** quando um sensor era verde e não é mais, há mais testes falhando ou menos
+  passando, a cobertura caiu (mais de 0,05 ponto) ou um sensor da baseline deixou de rodar (saiu do build ou do
+  plano). Regressão não é proibida (ex.: testes mortos removidos), mas precisa de justificativa no PR.
+- O `resultados.tsv` guarda, além do texto, as métricas (`passando=N falhando=N pulados=N cobertura=N.N`) usadas na
+  comparação; baselines antigas, sem essa coluna, são comparadas pelas contagens do texto.
 - Logs e resultados ficam em `workspace/.sensors/<workspace>/<módulo>/<data-hora>/`, fora do repositório alvo;
   o `cleanup-workspace.sh` os remove junto com o workspace.
 - Saída `0` só se algum sensor rodou e todos ficaram verdes; `1` se algum falhou ou se nenhum está configurado;
-  `2` em erro de uso, stack sem guia ou monorepo sem módulo (ele pede o caminho do módulo).
+  `2` em erro de uso, stack sem guia ou monorepo sem módulo (ele pede o caminho do módulo); `3` se todos ficaram
+  verdes, mas há regressão em relação à `--baseline`.
 - Não instala dependências (avisa se faltar `node_modules/`), não roda builds nativos (só se pedidos ou no CI, ver
   guias de framework) e roda com `CI=true` (evita modo *watch*). Só aceita pastas dentro de `workspace/`.
 

@@ -47,7 +47,7 @@ Regras:
 
 1. Rode **todos** os sensores da stack: `scripts/run-sensors.sh workspace/<repo>-<branch> --baseline <pasta da baseline>`; a tabela mostra baseline × resultado.
 2. Confira cada critério de aceitação com um teste ou evidência.
-3. Cobertura do código novo e alterado ≥ baseline.
+3. Cobertura do código novo e alterado ≥ baseline (o `run-sensors.sh` mostra a % total e marca a queda; por arquivo, veja o relatório de cobertura).
 4. Contratos: compare com o estado anterior (OpenAPI, tipos exportados, schemas) — só mudanças intencionais.
 5. Revise o diff completo (`git diff origin/HEAD...`).
 
