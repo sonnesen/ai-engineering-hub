@@ -21,10 +21,14 @@ GIT_ENV = {
 }
 
 
-def git_init(path, branch):
+def git_init(path, branch, default_branch=None):
+    """Cria um repositório na branch dada; com default_branch, origin/HEAD aponta para ela."""
     path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", "-b", branch, str(path)], check=True,
-                   env={**os.environ, **GIT_ENV})
+    env = {**os.environ, **GIT_ENV}
+    subprocess.run(["git", "init", "-q", "-b", branch, str(path)], check=True, env=env)
+    if default_branch:
+        subprocess.run(["git", "-C", str(path), "symbolic-ref", "refs/remotes/origin/HEAD",
+                        f"refs/remotes/origin/{default_branch}"], check=True, env=env)
 
 
 class GuardrailsTest(unittest.TestCase):
@@ -37,7 +41,13 @@ class GuardrailsTest(unittest.TestCase):
         self.home.mkdir()
         git_init(self.hub, "feat/trabalho")
         git_init(self.projects / "outro-repo", "main")
-        git_init(self.projects / "repo-feat", "feat/x")
+        # Repositórios de trabalho ficam em workspace/, como os criados pelo prepare-workspace.sh.
+        self.ws_main = self.hub / "workspace" / "repo-main"
+        self.ws_feat = self.hub / "workspace" / "repo-feat"
+        git_init(self.ws_main, "main")
+        git_init(self.ws_feat, "feat/x", default_branch="main")
+        self.ws_develop = self.hub / "workspace" / "repo-develop"  # branch padrão: develop
+        git_init(self.ws_develop, "develop", default_branch="develop")
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -112,8 +122,8 @@ class GuardrailsTest(unittest.TestCase):
                                 capture_output=True, text=True, env=env, timeout=30)
         decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
         self.assertEqual(decision, "deny")
-        # Com o .env apontando para outro-repo, um repo irmão fora dele só pede confirmação.
-        event["tool_input"]["file_path"] = str(self.projects / "repo-feat" / "x.md")
+        # Com o .env apontando para outro-repo, uma pasta irmã fora dele só pede confirmação.
+        event["tool_input"]["file_path"] = str(self.projects / "outra-pasta" / "x.md")
         result = subprocess.run(["python3", str(HOOK)], input=json.dumps(event),
                                 capture_output=True, text=True, env=env, timeout=30)
         decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
@@ -150,23 +160,110 @@ class GuardrailsTest(unittest.TestCase):
     def test_push_head_para_master_e_negado(self):
         self.assertEqual(self.bash("git push origin HEAD:master"), "deny")
 
+    def test_push_de_head_estando_em_main_e_negado(self):
+        self.assertEqual(self.bash("git push origin HEAD", cwd=self.ws_main), "deny")
+
+    def test_push_de_arroba_estando_em_main_e_negado(self):
+        self.assertEqual(self.bash("git push -u origin @", cwd=self.ws_main), "deny")
+
+    def test_push_de_head_em_branch_de_trabalho_segue(self):
+        self.assertEqual(self.bash("git push -u origin HEAD", cwd=self.ws_feat), "segue")
+
+    def test_push_refs_heads_main_e_negado(self):
+        self.assertEqual(self.bash("git push origin HEAD:refs/heads/main", cwd=self.ws_feat), "deny")
+
+    def test_push_mirror_e_negado(self):
+        self.assertEqual(self.bash("git push --mirror origin", cwd=self.ws_feat), "deny")
+
+    def test_push_all_pede_confirmacao(self):
+        self.assertEqual(self.bash("git push --all origin", cwd=self.ws_feat), "ask")
+
     def test_push_sem_refspec_a_partir_de_main_e_negado(self):
-        self.assertEqual(self.bash("git push", cwd=self.projects / "outro-repo"), "deny")
+        self.assertEqual(self.bash("git push", cwd=self.ws_main), "deny")
 
     def test_push_com_git_c_para_repo_em_main_e_negado(self):
-        self.assertEqual(self.bash(f"git -C {self.projects / 'outro-repo'} push"), "deny")
+        self.assertEqual(self.bash(f"git -C {self.ws_main} push"), "deny")
 
     def test_cd_e_push_em_repo_em_main_e_negado(self):
-        self.assertEqual(self.bash(f"cd {self.projects / 'outro-repo'} && git push"), "deny")
+        self.assertEqual(self.bash(f"cd {self.ws_main} && git push"), "deny")
 
     def test_commit_em_main_e_negado(self):
-        self.assertEqual(self.bash(f"cd {self.projects / 'outro-repo'} && git commit -m x"), "deny")
+        self.assertEqual(self.bash(f"cd {self.ws_main} && git commit -m x"), "deny")
 
     def test_commit_em_branch_de_trabalho_segue(self):
-        self.assertEqual(self.bash("git commit -m x", cwd=self.projects / "repo-feat"), "segue")
+        self.assertEqual(self.bash("git commit -m x", cwd=self.ws_feat), "segue")
 
     def test_texto_com_git_push_force_em_echo_segue(self):
         self.assertEqual(self.bash('echo "git push --force"'), "segue")
+
+    def test_commit_na_branch_padrao_develop_e_negado(self):
+        self.assertEqual(self.bash("git commit -m x", cwd=self.ws_develop), "deny")
+
+    def test_push_sem_refspec_na_branch_padrao_develop_e_negado(self):
+        self.assertEqual(self.bash("git push", cwd=self.ws_develop), "deny")
+
+    def test_push_para_a_branch_padrao_develop_e_negado(self):
+        subprocess.run(["git", "-C", str(self.ws_develop), "switch", "-q", "-c", "feat/y"], check=True,
+                       env={**os.environ, **GIT_ENV})
+        self.assertEqual(self.bash("git push origin HEAD:develop", cwd=self.ws_develop), "deny")
+        self.assertEqual(self.bash("git push -u origin HEAD", cwd=self.ws_develop), "segue")
+
+    def test_develop_sem_ser_padrao_segue(self):
+        # ws_feat tem main como padrão: develop é uma branch comum.
+        self.assertEqual(self.bash("git push origin develop", cwd=self.ws_feat), "segue")
+
+    # --- git nos repositórios locais (§1) ---------------------------------
+    def test_git_de_escrita_em_repo_local_e_negado(self):
+        local = self.projects / "outro-repo"
+        for command in (f"git -C {local} reset --hard", f"git -C {local} checkout -b x",
+                        f"git -C {local} switch feat/x", f"git -C {local} stash",
+                        f"git -C {local} fetch origin", f"git -C {local} branch nova",
+                        f"git -C {local} branch -D velha", f"git -C {local} tag v1",
+                        f"git -C {local} config user.name x", f"git -C {local} worktree add ../w",
+                        f"cd {local} && git pull", f"git -C {local} remote add up u"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "deny")
+
+    def test_git_de_escrita_com_cwd_no_repo_local_e_negado(self):
+        self.assertEqual(self.bash("git restore .", cwd=self.projects / "outro-repo"), "deny")
+
+    def test_git_de_leitura_em_repo_local_segue(self):
+        local = self.projects / "outro-repo"
+        for command in (f"git -C {local} status -sb", f"git -C {local} log --oneline -5",
+                        f"git -C {local} diff HEAD~1", f"git -C {local} branch -a",
+                        f"git -C {local} branch --show-current", f"git -C {local} branch --list 'feat/*'",
+                        f"git -C {local} tag -l", f"git -C {local} remote -v",
+                        f"git -C {local} remote get-url origin", f"git -C {local} worktree list",
+                        f"git -C {local} stash list", f"git -C {local} config --get user.name",
+                        f"cd {local} && git rev-parse HEAD"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "segue")
+
+    def test_git_de_escrita_no_hub_e_em_workspace_segue(self):
+        self.assertEqual(self.bash("git switch -c feat/z && git add -A"), "segue")
+        self.assertEqual(self.bash("git fetch origin && git rebase origin/main", cwd=self.ws_feat), "segue")
+
+    # --- ações irreversíveis ----------------------------------------------
+    def test_gh_pr_merge_pede_confirmacao(self):
+        self.assertEqual(self.bash("gh pr merge 12 --squash --delete-branch"), "ask")
+
+    def test_gh_release_create_pede_confirmacao(self):
+        self.assertEqual(self.bash("GH_REPO=x/y gh release create v1.0.0"), "ask")
+
+    def test_gh_repo_delete_pede_confirmacao(self):
+        self.assertEqual(self.bash("gh repo delete x/y --yes"), "ask")
+
+    def test_gh_pr_create_e_view_seguem(self):
+        self.assertEqual(self.bash("gh pr create --fill && gh pr view 12 && gh release list"), "segue")
+
+    def test_apagar_branch_remota_com_delete_pede_confirmacao(self):
+        self.assertEqual(self.bash("git push origin --delete feat/x", cwd=self.ws_feat), "ask")
+
+    def test_apagar_branch_remota_com_dois_pontos_pede_confirmacao(self):
+        self.assertEqual(self.bash("git push origin :feat/x", cwd=self.ws_feat), "ask")
+
+    def test_apagar_branch_padrao_e_negado(self):
+        self.assertEqual(self.bash("git push origin --delete main", cwd=self.ws_feat), "deny")
 
     # --- pular testes -------------------------------------------------------
     def test_maven_sem_pular_testes_segue(self):
