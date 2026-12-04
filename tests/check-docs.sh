@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# =============================================================================
+# check-docs.sh — confere a coerência entre AGENTS.md, README.md, stacks/,
+# workflows/ e scripts/ (AGENTS.md §6).
+#
+#   1. CLAUDE.md é symlink para AGENTS.md.
+#   2. Todo caminho stacks/*.md, workflows/*.md, scripts/*.sh e .claude/*
+#      citado nos documentos existe.
+#   3. Todo guia em stacks/ aparece no AGENTS.md e no README.md.
+#   4. Todo workflow em workflows/ aparece no AGENTS.md.
+#   5. Toda stack que o detect-stack.sh pode emitir tem um guia em stacks/.
+# =============================================================================
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+errors=0
+err() { printf '  ERRO: %s\n' "$*" >&2; errors=$((errors + 1)); }
+
+# 1. CLAUDE.md -> AGENTS.md
+if [[ ! -L CLAUDE.md || "$(readlink CLAUDE.md)" != "AGENTS.md" ]]; then
+  err "CLAUDE.md deve ser um symlink para AGENTS.md"
+fi
+
+# 2. Caminhos citados existem
+docs=(AGENTS.md README.md stacks/*.md workflows/*.md)
+while IFS= read -r path; do
+  [[ -e "$path" ]] || err "caminho citado não existe: $path"
+done < <(grep -ohE '(stacks|workflows)/[a-z0-9-]+\.md|scripts/[a-z0-9/_-]+\.sh|\.claude/[a-z0-9/_.-]+\.(json|py)' \
+           "${docs[@]}" | sort -u)
+
+# 3. Guias de stack citados no AGENTS.md e no README.md
+for guide in stacks/*.md; do
+  name="$(basename "$guide")"
+  grep -q "$name" AGENTS.md || err "$guide não aparece no AGENTS.md"
+  grep -q "$name" README.md || err "$guide não aparece no README.md"
+done
+
+# 4. Workflows citados no AGENTS.md
+for wf in workflows/*.md; do
+  grep -q "$(basename "$wf")" AGENTS.md || err "$wf não aparece no AGENTS.md"
+done
+
+# 5. Stacks emitidas pela detecção têm guia
+while IFS= read -r stack; do
+  [[ -f "stacks/$stack.md" ]] || err "detect-stack.sh emite '$stack', mas stacks/$stack.md não existe"
+done < <(grep -ohE '(stacks\+=|stacks=)\("[a-z-]+"\)' scripts/lib/detect-stack.sh | grep -oE '"[a-z-]+"' | tr -d '"' | sort -u)
+
+if [[ $errors -gt 0 ]]; then
+  printf '%d problema(s) de coerência na documentação.\n' "$errors" >&2
+  exit 1
+fi
+echo "Documentação coerente."

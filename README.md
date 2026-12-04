@@ -26,9 +26,13 @@ ai-engineering-hub/
 ├── .claude/
 │   ├── settings.json         # registra o hook de guardrails
 │   └── hooks/guardrails.py   # impõe isolamento e regras de git/testes
+├── .github/workflows/ci.yml  # CI: roda scripts/test.sh em cada PR
 ├── scripts/
 │   ├── prepare-workspace.sh  # cria worktree/clone isolado
-│   └── cleanup-workspace.sh  # remove o workspace com segurança
+│   ├── cleanup-workspace.sh  # remove o workspace com segurança
+│   ├── test.sh               # roda todas as verificações do Hub
+│   └── lib/detect-stack.sh   # detecção de stack (usada pelo prepare)
+├── tests/                    # testes dos scripts, do hook e da documentação
 ├── stacks/                   # guias por linguagem/framework (padrões + sensores)
 │   ├── java-core.md          # base obrigatória para qualquer projeto Java
 │   ├── java-spring.md
@@ -61,7 +65,7 @@ Anotações e bibliotecas de Spring, Quarkus e Micronaut não se misturam (guard
 
 ### Como a detecção funciona (`detect_stack()`)
 
-Ao final do `prepare-workspace.sh`, a função `detect_stack()` inspeciona o workspace e lista as stacks e os guias:
+Ao final do `prepare-workspace.sh`, a função `detect_stack()` (em `scripts/lib/detect-stack.sh`) inspeciona o workspace e lista as stacks e os guias:
 
 ```
   Stack(s)    : java-core java-quarkus
@@ -177,12 +181,29 @@ Abra o agente (ex.: `claude`) **na raiz deste Hub** e peça:
 O agente deve: rodar `prepare-workspace.sh` → detectar a stack → ler o guia de `stacks/` e o workflow →
 executar o ciclo → abrir PR com `gh pr create` → rodar `cleanup-workspace.sh`.
 
+## Testes e CI
+
+`scripts/test.sh` roda todas as verificações do Hub — as mesmas que o CI (`.github/workflows/ci.yml`) roda em
+cada PR e em cada push na `master`:
+
+| Verificação | O que cobre |
+|---|---|
+| `shellcheck` | scripts e testes de shell (obrigatório no CI; local, roda se instalado) |
+| `tests/run.sh` | detecção de stack, `cleanup-workspace.sh` e validações do `prepare-workspace.sh` |
+| `tests/test_guardrails.py` | decisões do hook de guardrails (permitida, negada, pede confirmação) |
+| `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink |
+
+Os testes de shell usam um executor próprio em bash puro (`tests/run.sh`), sem dependências externas: cada
+função `test_*` de um arquivo `tests/*_test.sh` roda isolada, com diretório temporário em `$TEST_TMP`.
+Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo apt install shellcheck`).
+
 ## Estendendo o Hub
 
 - **Nova stack:** crie `stacks/<stack>.md` (descoberta, padrões, antipadrões, sensores) e adicione o sinal de detecção
-  em `AGENTS.md` §2 e em `detect_stack()` de `scripts/prepare-workspace.sh`.
+  em `AGENTS.md` §2 e em `detect_stack()` de `scripts/lib/detect-stack.sh`.
 - **Novo framework Java:** crie `stacks/java-<framework>.md` com `java-core.md` como pré-requisito, adicione a linha
-  na tabela Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/prepare-workspace.sh`.
+  na tabela Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/lib/detect-stack.sh`.
+- **Nova regra de detecção:** ajuste `scripts/lib/detect-stack.sh` e adicione o caso em `tests/detect_stack_test.sh`.
 - **Novo workflow:** crie `workflows/<nome>.md` com pré-requisitos, passos, critérios de parada e formato de entrega.
 - Mantenha o `AGENTS.md` curto: detalhes vão para `stacks/` e `workflows/`.
 - Mudanças no próprio Hub seguem o `AGENTS.md` §6: direto na pasta do Hub, sempre em branch e com PR.

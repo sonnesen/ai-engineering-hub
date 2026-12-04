@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Scripts, hook e documentação
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Versões das ferramentas
+        run: |
+          bash --version | head -1
+          shellcheck --version | sed -n 2p
+          python3 --version
+          git --version
+
+      - name: Rodar verificações (scripts/test.sh)
+        run: scripts/test.sh
