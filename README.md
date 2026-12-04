@@ -70,7 +70,7 @@ ai-engineering-hub/
 | Java + Spring Boot | build contém `spring-boot` | `java-core.md` + `stacks/java-spring.md` |
 | Java + Quarkus | build contém `quarkus` | `java-core.md` + `stacks/java-quarkus.md` |
 | Java + Micronaut | build contém `micronaut` | `java-core.md` + `stacks/java-micronaut.md` |
-| Python | `pyproject.toml`, `requirements*.txt`, `setup.py`, `setup.cfg` | `stacks/python.md` |
+| Python | `pyproject.toml`, `requirements*.txt`, `setup.py`, `setup.cfg`, `Pipfile`, `manage.py` com `DJANGO_SETTINGS_MODULE` | `stacks/python.md` |
 | TypeScript | `tsconfig*.json` na raiz ou dependência `typescript` no `package.json` | `stacks/typescript.md` |
 | JavaScript | `package.json` sem TypeScript | `stacks/javascript.md` |
 
@@ -316,7 +316,7 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
 | Stack | Plano |
 |---|---|
 | Java | Spotless, Checkstyle (se no build) → `clean verify` / `check` (mínimo) → JaCoCo (se no build). Wrapper (`./mvnw`, `./gradlew`) quando houver. |
-| Python | `ruff check`, `ruff format --check` (ou `black --check`), `mypy`, `pytest` (com `--cov` se houver `pytest-cov`); via `uv run`/`poetry run` se houver lockfile |
+| Python | `ruff check`, `ruff format --check` (ou `black --check`), `mypy`, `pytest` (com `--cov` se houver `pytest-cov`); sem pytest, `manage.py test` (Django) ou `python -m unittest discover` (com `coverage run` + `coverage report` se houver `coverage`); via `uv run`/`poetry run`/`pipenv run` se houver lockfile |
 | TypeScript/JavaScript | tipos (`typecheck` ou `tsc --noEmit`; em JS só com `checkJs` ou script `typecheck`), lint, Prettier (`format:check` ou `prettier --check`), testes (`test`, `vitest run`, `jest`), `build`; pelo gerenciador do lockfile (npm, pnpm, yarn, bun) |
 
 ```
@@ -333,7 +333,7 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
   ganha as colunas Baseline e Resultado. Sem `--baseline`, mostra Resultado e Tempo.
 - Resultados por sensor: `verde`, `vermelho (saída N)`, `indisponível (comando não encontrado)`, `tempo esgotado`
   (`--timeout`, padrão 30 min) ou `não configurado (...)`. Nos testes, conta passando/falhando/pulados a partir da
-  saída do Maven (Surefire/Failsafe), pytest, jest, vitest e `node --test`. No Gradle, que não imprime contagem, lê
+  saída do Maven (Surefire/Failsafe), pytest, unittest/Django, jest, vitest e `node --test`. No Gradle, que não imprime contagem, lê
   os relatórios JUnit XML de `build/test-results/<tarefa>/`. Valem os desta execução e, com o build verde, os de
   tarefas `UP-TO-DATE`/do cache, sinalizados como "(inclui resultados do cache do Gradle)". Com o build vermelho,
   XML antigo é ignorado, porque pode ser de outra versão do código.
