@@ -148,3 +148,71 @@ test_env_avisa_chave_desconhecida_e_linha_invalida() {
   assert_contains "$output" "linha 1: chave desconhecida 'GITHUB_OWNR'"
   assert_contains "$output" "linha 2 ignorada"
 }
+
+# --- Modo worktree: o que muda e o que é preservado no repositório local -----
+# Monta: remoto "origin" (bare), repositório local do usuário em $TEST_TMP/projetos/app
+# (na branch main, com uma alteração não commitada e um stash) e um Hub falso ao lado.
+setup_local_repo() {
+  fake_hub
+  ORIGIN="$TEST_TMP/origin.git"; APP="$TEST_TMP/projetos/app"
+  git init -q --bare -b main "$ORIGIN"
+  git clone -q "$ORIGIN" "$TEST_TMP/seed" 2>/dev/null
+  echo v1 > "$TEST_TMP/seed/a.txt"
+  git -C "$TEST_TMP/seed" add a.txt && git -C "$TEST_TMP/seed" commit -qm init
+  git -C "$TEST_TMP/seed" push -q origin main
+  git -C "$TEST_TMP/seed" push -q origin main:velha        # branch remota que depois some
+  git clone -q "$ORIGIN" "$APP"
+  git -C "$APP" fetch -q origin
+  git -C "$ORIGIN" branch -q -D velha                       # removida no remoto
+  echo "stash do usuário" >> "$APP/a.txt" && git -C "$APP" stash -q
+  echo "trabalho do usuário" >> "$APP/a.txt"                # alteração não commitada
+}
+prepare_app() {  # <branch>
+  run env LOCAL_REPOS_DIR="$TEST_TMP/projetos" "$FAKE_HUB/scripts/prepare-workspace.sh" app "$1"
+}
+
+test_worktree_preserva_branch_arquivos_e_stash_do_usuario() {
+  setup_local_repo
+  before_status="$(git -C "$APP" status --porcelain)"
+  prepare_app feat/x
+  assert_eq 0 "$status"
+  assert_eq "main" "$(git -C "$APP" branch --show-current)" "a branch em uso pelo usuário mudou"
+  assert_eq "$before_status" "$(git -C "$APP" status --porcelain)" "o estado dos arquivos do usuário mudou"
+  assert_contains "$(cat "$APP/a.txt")" "trabalho do usuário"
+  assert_eq 1 "$(git -C "$APP" stash list | wc -l | tr -d ' ')" "o stash do usuário mudou"
+}
+
+test_worktree_cria_branch_sem_upstream_e_registra_worktree() {
+  setup_local_repo
+  prepare_app feat/x
+  assert_eq 0 "$status"
+  git -C "$APP" show-ref --verify --quiet refs/heads/feat/x || fail "branch feat/x não foi criada"
+  assert_eq "" "$(git -C "$APP" config --get branch.feat/x.remote || true)" "branch nova não deveria ter upstream"
+  assert_contains "$(git -C "$APP" worktree list)" "$FAKE_HUB/workspace/app-feat-x"
+}
+
+test_worktree_de_branch_remota_cria_rastreamento() {
+  setup_local_repo
+  git -C "$TEST_TMP/seed" push -q origin main:feat/remota
+  prepare_app feat/remota
+  assert_eq 0 "$status"
+  assert_eq "origin" "$(git -C "$APP" config --get branch.feat/remota.remote)"
+}
+
+test_worktree_fetch_prune_remove_referencias_remotas_apagadas() {
+  setup_local_repo
+  git -C "$APP" show-ref --verify --quiet refs/remotes/origin/velha || fail "pré-condição: origin/velha deveria existir"
+  prepare_app feat/x
+  assert_eq 0 "$status"
+  if git -C "$APP" show-ref --verify --quiet refs/remotes/origin/velha; then
+    fail "origin/velha deveria ter sido removida pelo fetch --prune"
+  fi
+}
+
+test_worktree_define_origin_head_quando_ausente() {
+  setup_local_repo
+  git -C "$APP" remote set-head origin --delete
+  prepare_app feat/x
+  assert_eq 0 "$status"
+  assert_eq "origin/main" "$(git -C "$APP" symbolic-ref --short refs/remotes/origin/HEAD)"
+}
