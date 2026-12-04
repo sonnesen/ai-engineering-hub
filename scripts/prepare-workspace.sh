@@ -107,6 +107,10 @@ if [[ $# -eq 1 && ( "$1" == "-h" || "$1" == "--help" ) ]]; then
 fi
 [[ $# -eq 2 ]] || { usage >&2; exit 2; }
 
+# shellcheck source=lib/require-git.sh
+source "$HUB_ROOT/scripts/lib/require-git.sh"
+require_git
+
 REPO_NAME="$1"
 BRANCH_NAME="$2"
 

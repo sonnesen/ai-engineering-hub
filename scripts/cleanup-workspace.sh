@@ -59,6 +59,10 @@ case ${#ARGS[@]} in
   *) usage >&2; exit 2 ;;
 esac
 
+# shellcheck source=lib/require-git.sh
+source "$HUB_ROOT/scripts/lib/require-git.sh"
+require_git
+
 [[ -d "$WORKSPACE_DIR" ]] || die "Diretório workspace/ não existe: $WORKSPACE_DIR"
 [[ -e "$TARGET" ]] || die "Workspace não encontrado: $TARGET"
 
