@@ -118,12 +118,13 @@ plan_java() {
 
 # Python (stacks/python.md §4): via uv/poetry quando houver lockfile.
 py_uses() {
-  grep -qsi -e "$1" "$DIR"/pyproject.toml "$DIR"/requirements*.txt "$DIR"/setup.cfg "$DIR"/tox.ini \
+  grep -qsi -e "$1" "$DIR"/pyproject.toml "$DIR"/requirements*.txt "$DIR"/setup.cfg "$DIR"/tox.ini "$DIR"/Pipfile \
     "$DIR"/ruff.toml "$DIR"/.ruff.toml "$DIR"/mypy.ini "$DIR"/pytest.ini "$DIR"/poetry.lock "$DIR"/uv.lock
 }
 plan_python() {
   local run=""
-  if has_file uv.lock; then run="uv run "; elif has_file poetry.lock; then run="poetry run "; fi
+  if has_file uv.lock; then run="uv run "; elif has_file poetry.lock; then run="poetry run "
+  elif has_file Pipfile.lock; then run="pipenv run "; fi
   if py_uses ruff || has_file ruff.toml .ruff.toml; then
     sensor "Lint" "${run}ruff check ."
     sensor "Formatação" "${run}ruff format --check ."
@@ -132,6 +133,8 @@ plan_python() {
     if py_uses black; then sensor "Formatação" "${run}black --check ."; else skip "Formatação" "sem ruff/black configurado"; fi
   fi
   if py_uses mypy || has_file mypy.ini; then sensor "Tipos" "${run}mypy ."; else skip "Tipos" "sem mypy configurado"; fi
+  local py="${run:+${run}python}" tests=""
+  py="${py:-python3}"
   if py_uses pytest || has_file pytest.ini conftest.py tests/conftest.py; then
     if py_uses pytest-cov; then
       sensor "Testes + cobertura" "${run}pytest --cov --cov-report=term-missing"
@@ -139,9 +142,34 @@ plan_python() {
       sensor "Testes" "${run}pytest"
       skip "Cobertura" "sem pytest-cov"
     fi
-  else
-    skip "Testes" "sem pytest configurado"
+    return
   fi
+  # Sem pytest: o runner de testes do Django ou o unittest da biblioteca padrão.
+  if has_file manage.py && { py_uses django || grep -qs DJANGO_SETTINGS_MODULE "$DIR/manage.py"; }; then
+    tests="manage.py test"
+  elif py_has_unittest_tests; then
+    tests="-m unittest discover"
+    local d
+    for d in tests test; do  # pasta de testes sem __init__.py: o discover a partir da raiz não a acha
+      if [[ -d "$DIR/$d" && ! -f "$DIR/$d/__init__.py" ]] && compgen -G "$DIR/$d/test*.py" >/dev/null; then
+        tests="-m unittest discover -s $d"; break
+      fi
+    done
+  fi
+  if [[ -z "$tests" ]]; then
+    skip "Testes" "sem pytest, Django nem testes unittest"
+  elif py_uses '^coverage\b' || py_uses '"coverage[[>=<~!" ]' || has_file .coveragerc; then
+    sensor "Testes + cobertura" "${run}coverage run $tests && ${run}coverage report"
+  else
+    sensor "Testes" "$py $tests"
+    skip "Cobertura" "sem coverage"
+  fi
+}
+
+# Arquivos test*.py que usam unittest, fora de ambientes virtuais e dependências.
+py_has_unittest_tests() {
+  grep -rlqs --include='test*.py' --exclude-dir={.git,.venv,venv,env,node_modules,site-packages,build,dist} \
+    -e 'import unittest' -e 'from unittest' -e 'unittest.TestCase' "$DIR"
 }
 
 # TypeScript/JavaScript (stacks/typescript.md e javascript.md §4): scripts do package.json primeiro.
@@ -240,9 +268,13 @@ test_counts() {
     fi
   done <<< "$clean"
   if ! $found; then
+    # unittest/Django ("Ran 5 tests in 0.1s" + "OK (skipped=1)" / "FAILED (failures=1, errors=2)"),
     # pytest ("= 3 passed, 1 skipped in 0.1s ="), jest ("Tests: 1 failed, 3 passed, 4 total"),
     # vitest ("Tests  1 failed | 3 passed (4)") e node --test ("# pass 3" / "# fail 1").
     # Soma todas as linhas de resumo (ex.: npm test --workspaces roda uma suíte por pacote).
+    if grep -qE '^Ran [0-9]+ tests? in ' <<< "$clean"; then
+      unittest_counts <<< "$clean"; return
+    fi
     line="$(grep -E '^=+ .*(passed|failed|error).* in [0-9.]+s' <<< "$clean")"
     [[ -n "$line" ]] || line="$(grep -E '^[[:space:]]*Tests:?[[:space:]]+[0-9]' <<< "$clean")"
     if [[ -z "$line" ]]; then
@@ -360,6 +392,24 @@ PY
 }
 
 pt_pct() { printf '%s%%' "${1/./,}"; }  # 82.3 -> 82,3%
+
+# Resumo do unittest (inclui o runner do Django), somando várias execuções:
+#   Ran 7 tests in 0.012s            OK (skipped=1, expected failures=1)
+#   Ran 3 tests in 0.002s            FAILED (failures=1, errors=1, unexpected successes=1)
+unittest_counts() {
+  awk '
+    /^Ran [0-9]+ tests? in / { ran += $2; next }
+    /^(OK|FAILED)( \(|$)/ {
+      n = split($0, parts, /[(),]/)
+      for (i = 1; i <= n; i++) {
+        if (split(parts[i], kv, "=") != 2) continue
+        key = kv[1]; gsub(/^ +| +$/, "", key); value = kv[2] + 0
+        if (key == "failures" || key == "errors" || key == "unexpected successes") failed += value
+        else if (key == "skipped" || key == "expected failures") skipped += value
+      }
+    }
+    END { printf "%d %d %d", ran - failed - skipped, failed, skipped }'
+}
 
 slug() {  # "Formatação (java)" -> "formatacao-java"
   sed -e 'y/áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ/aaaaeeioooucAAAAEEIOOOUC/' -e 's/+/e/g' <<< "$1" \

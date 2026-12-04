@@ -29,7 +29,7 @@ O `prepare-workspace.sh` informa a stack detectada. Confirme e então leia **ape
 | Sinal no repositório                                    | Guia                     |
 |---------------------------------------------------------|--------------------------|
 | `pom.xml`, `build.gradle*`, `settings.gradle*`          | `stacks/java-core.md` (obrigatório) + guia do framework (abaixo) |
-| `pyproject.toml`, `requirements*.txt`, `setup.py`       | `stacks/python.md`       |
+| `pyproject.toml`, `requirements*.txt`, `setup.py`, `Pipfile`, `manage.py` (Django) | `stacks/python.md` |
 | `tsconfig*.json` ou dependência `typescript`            | `stacks/typescript.md`   |
 | `package.json` sem TypeScript                           | `stacks/javascript.md`   |
 

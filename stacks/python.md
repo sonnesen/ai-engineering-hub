@@ -46,8 +46,8 @@ Argumentos default mutáveis (`def f(x=[])`) · `except:` genérico · ausência
 | 1 | Lint          | `ruff check .`                 |
 | 2 | Formatação    | `ruff format --check .`        |
 | 3 | Tipos         | `mypy .` (ou o alvo configurado, ex.: `mypy src`) |
-| 4 | Testes        | `pytest`                       |
-| 5 | Cobertura     | `pytest --cov --cov-report=term-missing` (se `pytest-cov` disponível) |
+| 4 | Testes        | `pytest`; sem pytest: `python manage.py test` (Django) ou `python -m unittest discover` |
+| 5 | Cobertura     | `pytest --cov --cov-report=term-missing` (se `pytest-cov` disponível); sem pytest: `coverage run manage.py test` / `coverage run -m unittest discover` + `coverage report` (se `coverage` disponível) |
 
 - O `scripts/run-sensors.sh` executa esta tabela (só os sensores configurados) e gera a evidência para o PR.
   Se você mudar a tabela, atualize o plano no script.
