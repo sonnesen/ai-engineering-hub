@@ -37,7 +37,11 @@ class GuardrailsTest(unittest.TestCase):
         self.home.mkdir()
         git_init(self.hub, "feat/trabalho")
         git_init(self.projects / "outro-repo", "main")
-        git_init(self.projects / "repo-feat", "feat/x")
+        # Repositórios de trabalho ficam em workspace/, como os criados pelo prepare-workspace.sh.
+        self.ws_main = self.hub / "workspace" / "repo-main"
+        self.ws_feat = self.hub / "workspace" / "repo-feat"
+        git_init(self.ws_main, "main")
+        git_init(self.ws_feat, "feat/x")
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -112,8 +116,8 @@ class GuardrailsTest(unittest.TestCase):
                                 capture_output=True, text=True, env=env, timeout=30)
         decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
         self.assertEqual(decision, "deny")
-        # Com o .env apontando para outro-repo, um repo irmão fora dele só pede confirmação.
-        event["tool_input"]["file_path"] = str(self.projects / "repo-feat" / "x.md")
+        # Com o .env apontando para outro-repo, uma pasta irmã fora dele só pede confirmação.
+        event["tool_input"]["file_path"] = str(self.projects / "outra-pasta" / "x.md")
         result = subprocess.run(["python3", str(HOOK)], input=json.dumps(event),
                                 capture_output=True, text=True, env=env, timeout=30)
         decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
@@ -151,19 +155,19 @@ class GuardrailsTest(unittest.TestCase):
         self.assertEqual(self.bash("git push origin HEAD:master"), "deny")
 
     def test_push_sem_refspec_a_partir_de_main_e_negado(self):
-        self.assertEqual(self.bash("git push", cwd=self.projects / "outro-repo"), "deny")
+        self.assertEqual(self.bash("git push", cwd=self.ws_main), "deny")
 
     def test_push_com_git_c_para_repo_em_main_e_negado(self):
-        self.assertEqual(self.bash(f"git -C {self.projects / 'outro-repo'} push"), "deny")
+        self.assertEqual(self.bash(f"git -C {self.ws_main} push"), "deny")
 
     def test_cd_e_push_em_repo_em_main_e_negado(self):
-        self.assertEqual(self.bash(f"cd {self.projects / 'outro-repo'} && git push"), "deny")
+        self.assertEqual(self.bash(f"cd {self.ws_main} && git push"), "deny")
 
     def test_commit_em_main_e_negado(self):
-        self.assertEqual(self.bash(f"cd {self.projects / 'outro-repo'} && git commit -m x"), "deny")
+        self.assertEqual(self.bash(f"cd {self.ws_main} && git commit -m x"), "deny")
 
     def test_commit_em_branch_de_trabalho_segue(self):
-        self.assertEqual(self.bash("git commit -m x", cwd=self.projects / "repo-feat"), "segue")
+        self.assertEqual(self.bash("git commit -m x", cwd=self.ws_feat), "segue")
 
     def test_texto_com_git_push_force_em_echo_segue(self):
         self.assertEqual(self.bash('echo "git push --force"'), "segue")
