@@ -377,6 +377,25 @@ class GuardrailsTest(unittest.TestCase):
     def test_grep_x_test_segue(self):
         self.assertEqual(self.bash("grep -x test arquivo.txt"), "segue")
 
+    def test_test_runners_que_pulam_testes_pedem_confirmacao(self):
+        for command in ("pytest --deselect tests/test_a.py::test_x", "uv run pytest --ignore=tests/e2e",
+                        "python -m pytest --ignore-glob='*slow*'", "npm test -- --passWithNoTests",
+                        "npx jest --testPathIgnorePatterns=e2e", "npx vitest run --passWithNoTests"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "ask")
+
+    def test_test_runners_normais_seguem(self):
+        for command in ("pytest -q tests/test_a.py", "uv run pytest -k parse", "npm test",
+                        "npx vitest run src/a.test.ts", "ls --ignore=x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "segue")
+
+    def test_no_verify_pede_confirmacao(self):
+        for command in ("git commit --no-verify -m x", "git commit -n -m x",
+                        "git push --no-verify -u origin feat/x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=self.ws_feat), "ask")
+
     def test_deny_prevalece_sobre_ask(self):
         self.assertEqual(self.bash("./mvnw install -DskipTests && git push --force"), "deny")
 

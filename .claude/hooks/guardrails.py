@@ -25,7 +25,8 @@ Regras:
     - escrita via Bash em $LOCAL_REPOS_DIR (fora do Hub) -> nega
       (heurística: >, >>, tee, rm, mv, cp, ln, touch, mkdir, chmod, sed -i, perl -i, dd of=)
   Branch protegida = main, master e a branch padrão do remoto (<remote>/HEAD, ex.: develop).
-    - comandos que pulam testes                  -> pede confirmação
+    - comandos que pulam testes (-DskipTests, gradle -x test, pytest --deselect/--ignore,
+      --passWithNoTests, --testPathIgnorePatterns) e git commit/push --no-verify -> pede confirmação
 
 Limitação: a escrita via Bash é detectada por heurística; scripts, interpretadores
 (python -c, node -e) e find -delete não são cobertos.
@@ -513,6 +514,20 @@ def gradle_skipped_task(tokens):
     return None
 
 
+PYTEST_SKIP_OPTIONS = ("--deselect", "--ignore", "--ignore-glob")
+JS_SKIP_OPTIONS = ("--passWithNoTests", "--testPathIgnorePatterns", "--testPathIgnorePattern")
+
+
+def skipped_by_test_runner(tokens):
+    """pytest --deselect/--ignore e jest/vitest --passWithNoTests/--testPathIgnorePatterns."""
+    is_pytest = any(os.path.basename(t) in ("pytest", "py.test") for t in tokens)
+    for tok in tokens:
+        option = tok.split("=", 1)[0]
+        if (is_pytest and option in PYTEST_SKIP_OPTIONS) or option in JS_SKIP_OPTIONS:
+            return tok
+    return None
+
+
 def ask_skip_tests(found):
     decide("ask",
            f"AGENTS.md §4: o comando pula testes ('{found}'). Isso não pode ser usado para fazer "
@@ -528,7 +543,7 @@ def check_bash(tool_input, cwd):
             continue
         check_gh(tokens)
         check_bash_writes(tokens, directory)
-        skipped = gradle_skipped_task(tokens)
+        skipped = gradle_skipped_task(tokens) or skipped_by_test_runner(tokens)
         if skipped:
             ask_skip_tests(skipped)
         parsed = parse_git(tokens, directory)
@@ -536,6 +551,10 @@ def check_bash(tool_input, cwd):
             continue
         sub, args, directory = parsed
         check_local_repo_git(sub, args, directory)
+        if sub in ("commit", "push") and ("--no-verify" in args or (sub == "commit" and "-n" in args)):
+            decide("ask",
+                   f"AGENTS.md §4: git {sub} --no-verify pula os hooks do repositório (pre-commit/pre-push), "
+                   f"que podem ser sensores. Confirme se é legítimo.")
         if sub == "push":
             check_git_push(args, directory)
         elif sub == "commit":
