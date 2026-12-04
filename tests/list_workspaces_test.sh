@@ -113,3 +113,13 @@ test_mostra_regressoes_da_ultima_execucao() {
   list
   assert_contains "$(row app-feat-g)" "verde 1/1, 1 regressão (20260103-000000)"
 }
+
+test_mostra_limite_de_tentativas() {
+  setup_hub; new_worktree feat/h app-feat-h
+  local run="$WS/.sensors/app-feat-h/_raiz/20260104-000000"
+  mkdir -p "$run"
+  printf 'Estilo\tmvn checkstyle:check\tvermelho (saída 1)\t1s\t\n' > "$run/resultados.tsv"
+  printf 'Estilo\t3\n' > "$run/limite.tsv"
+  list
+  assert_contains "$(row app-feat-h)" "vermelho 1/1, limite de tentativas atingido (20260104-000000)"
+}

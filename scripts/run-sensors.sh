@@ -34,9 +34,13 @@
 # Cobertura de linhas em %: relatório XML/CSV do JaCoCo (no Gradle, habilite reports.xml),
 # linha TOTAL do pytest-cov e linha "All files" do jest/vitest (com cobertura ligada).
 #
+# Limite de 3 tentativas (AGENTS.md §4): um sensor que não fica verde em 3 execuções seguidas
+# do mesmo workspace/módulo é marcado na tabela e em limite.tsv; o hook passa a pedir
+# confirmação do usuário para rodar os sensores de novo nesse workspace/módulo.
+#
 # Saída: 0 se algum sensor rodou e todos ficaram verdes; 1 se algum falhou ou nenhum rodou;
 #        2 em erro de uso ou stack sem plano; 3 se todos ficaram verdes, mas há regressão
-#        em relação à --baseline.
+#        em relação à --baseline; 4 se algum sensor falhou pela 3ª vez seguida.
 # =============================================================================
 set -uo pipefail
 
@@ -482,6 +486,30 @@ for i in "${!P_NAME[@]}"; do
   log "  → $result (${elapsed}s)"
 done
 
+# --- Limite de 3 tentativas (AGENTS.md §4) ------------------------------------
+# Execuções seguidas, da mais nova para a mais antiga, em que o sensor rodou e não ficou verde.
+failure_streak() {  # <sensor>
+  local runs run tsv result streak=0
+  mapfile -t runs < <(find "$(dirname "$OUT_DIR")" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -r)
+  for run in "${runs[@]}"; do
+    tsv="$(dirname "$OUT_DIR")/$run/resultados.tsv"
+    result="$(awk -F'\t' -v s="$1" '$1 == s && $2 != "—" { print $3 }' "$tsv" 2>/dev/null)"
+    [[ -n "$result" && "$result" != verde* ]] || break
+    streak=$((streak + 1))
+  done
+  echo "$streak"
+}
+declare -A LIMIT=()
+while IFS=$'\t' read -r name cmd result _; do
+  [[ "$cmd" == "—" || "$result" == verde* ]] && continue
+  streak="$(failure_streak "$name")"
+  [[ $streak -ge 3 ]] && LIMIT["$name"]="$streak"
+done < "$TSV"
+if [[ ${#LIMIT[@]} -gt 0 ]]; then
+  for name in "${!LIMIT[@]}"; do printf '%s\t%s\n' "$name" "${LIMIT[$name]}"; done > "$OUT_DIR/limite.tsv"
+fi
+limit_mark() { [[ -n "${LIMIT[$1]:-}" ]] && printf ' 🛑 **%sª falha seguida**' "${LIMIT[$1]}"; }
+
 # --- Resumo ------------------------------------------------------------------
 baseline_of() {  # <sensor> -> resultado da baseline
   [[ -n "$BASELINE_TSV" ]] || return 0
@@ -562,9 +590,10 @@ regression_mark() { [[ -n "${REGRESSION[$1]:-}" ]] && printf ' ⚠️ **regress�
   while IFS=$'\t' read -r name cmd result elapsed _; do
     [[ "$cmd" != "—" ]] && cmd="\`$cmd\`"
     if [[ -n "$BASELINE_TSV" ]]; then
-      printf '| %s | %s | %s | %s%s |\n' "$name" "$cmd" "$(baseline_of "$name")" "$result" "$(regression_mark "$name")"
+      printf '| %s | %s | %s | %s%s%s |\n' "$name" "$cmd" "$(baseline_of "$name")" "$result" \
+        "$(regression_mark "$name")" "$(limit_mark "$name")"
     else
-      printf '| %s | %s | %s | %s |\n' "$name" "$cmd" "$result" "$elapsed"
+      printf '| %s | %s | %s%s | %s |\n' "$name" "$cmd" "$result" "$(limit_mark "$name")" "$elapsed"
     fi
   done < "$TSV"
   if [[ -n "$BASELINE_TSV" ]]; then  # sensores da baseline que sumiram do plano
@@ -577,6 +606,11 @@ regression_mark() { [[ -n "${REGRESSION[$1]:-}" ]] && printf ' ⚠️ **regress�
     echo
     echo "**Regressões em relação à baseline: ${#REGRESSION[@]}** (motivo na coluna Resultado)."
   fi
+  if [[ ${#LIMIT[@]} -gt 0 ]]; then
+    echo
+    echo "**Limite de 3 tentativas atingido** (🛑): pare, desfaça a tentativa em andamento e reporte"
+    echo "diagnóstico, hipóteses e próximos passos (AGENTS.md §4)."
+  fi
 } > "$OUT_DIR/resumo.md"
 
 echo
@@ -587,6 +621,12 @@ log "Para comparar depois das mudanças: scripts/run-sensors.sh $DIR --baseline 
 if ! $ran_any; then
   warn "Nenhum sensor configurado no projeto: nada foi verificado. Registre a ausência no PR (não é verde)."
   exit 1
+fi
+if [[ ${#LIMIT[@]} -gt 0 ]]; then
+  for name in "${!LIMIT[@]}"; do warn "$name falhou ${LIMIT[$name]} vezes seguidas (limite de 3 tentativas)."; done
+  warn "PARE (AGENTS.md §4): desfaça a tentativa em andamento e reporte diagnóstico, hipóteses e próximos passos."
+  warn "Rodar os sensores de novo aqui passa a pedir confirmação do usuário (saída 4)."
+  exit 4
 fi
 $any_red && exit 1
 if [[ ${#REGRESSION[@]} -gt 0 ]]; then
