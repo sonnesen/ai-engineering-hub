@@ -145,3 +145,4 @@ executar o ciclo → abrir PR com `gh pr create` → rodar `cleanup-workspace.sh
   na tabela Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/prepare-workspace.sh`.
 - **Novo workflow:** crie `workflows/<nome>.md` com pré-requisitos, passos, critérios de parada e formato de entrega.
 - Mantenha o `AGENTS.md` curto: detalhes vão para `stacks/` e `workflows/`.
+- Mudanças no próprio Hub seguem o `AGENTS.md` §6: direto na pasta do Hub, sempre em branch e com PR.

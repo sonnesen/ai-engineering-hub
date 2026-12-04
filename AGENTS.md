@@ -7,7 +7,7 @@ carregue os demais guias **somente quando necessários** (contexto progressivo).
 ## 1. Isolamento (regra inviolável)
 
 - **Nunca** edite arquivos em `$LOCAL_REPOS_DIR` (padrão `/home/sonne/projects/<repo>`) nem em qualquer
-  pasta fora de `workspace/`.
+  pasta fora de `workspace/`. Única exceção: a manutenção do próprio Hub (§6).
 - Antes de qualquer leitura detalhada ou alteração, prepare o workspace:
   ```bash
   scripts/prepare-workspace.sh <repo> <tipo>/<descricao-curta>
@@ -93,3 +93,16 @@ stacks/     guias por linguagem/framework (padrões + sensores); Java = java-cor
 workflows/  procedimentos por tipo de tarefa
 workspace/  worktrees/clones temporários (ignorado pelo git)
 ```
+
+## 6. Manutenção do próprio Hub
+
+Quando a tarefa for evoluir este Hub (guias, workflows, scripts ou este arquivo), e não um repositório alvo:
+
+- Trabalhe direto na pasta do Hub; não use `workspace/` (o `prepare-workspace.sh` recusa o próprio Hub).
+- Crie uma branch **antes** de editar (`docs/...`, `feat/...`, `fix/...`); nunca commite em `master`.
+  Entrega por commit semântico + PR, como na §3; merge só com confirmação do usuário (§4).
+- Mudanças em `scripts/`: valide com `bash -n`, `shellcheck` (se disponível) e execução em modo somente
+  leitura contra repositórios reais; registre a evidência no PR.
+- Mantenha `AGENTS.md`, `README.md`, `stacks/`, `workflows/` e `scripts/` coerentes entre si.
+  `CLAUDE.md` é symlink para este arquivo: não o substitua por um arquivo comum.
+- A exceção vale só para a pasta do Hub: os demais repositórios de `$LOCAL_REPOS_DIR` continuam intocáveis.
