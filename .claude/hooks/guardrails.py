@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Hook PreToolUse do ai-engineering-hub: impõe os guardrails do AGENTS.md.
+
+Lê o evento do Claude Code no stdin e, quando uma regra se aplica, devolve
+`hookSpecificOutput.permissionDecision` ("deny" ou "ask") com o motivo.
+Sem regra aplicável, não imprime nada e a ferramenta segue o fluxo normal.
+
+Regras:
+  Escrita de arquivos (Edit/Write/MultiEdit/NotebookEdit) — AGENTS.md §1 e §6
+    - dentro de workspace/                       -> segue
+    - dentro do Hub, fora de workspace/          -> nega se o Hub estiver em main/master
+    - outro repositório de $LOCAL_REPOS_DIR      -> nega
+    - ~/.claude/ e scratchpad /tmp/claude-*      -> segue
+    - qualquer outro caminho                     -> pede confirmação
+  Bash — AGENTS.md §4
+    - git push --force / -f / +refspec           -> nega (--force-with-lease é permitido)
+    - git push para main/master                  -> nega
+    - git commit em main/master                  -> nega
+    - comandos que pulam testes                  -> pede confirmação
+
+Limitação: escrita feita por comandos Bash (sed -i, >, tee...) não é coberta.
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+PROTECTED_BRANCHES = {"main", "master"}
+HUB_ROOT = os.path.realpath(
+    os.environ.get("CLAUDE_PROJECT_DIR")
+    or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+)
+WORKSPACE = os.path.join(HUB_ROOT, "workspace")
+
+# Maven (no comando todo, para pegar também MAVEN_OPTS):
+#   -DskipTests, -DskipTests=true, -Dmaven.test.skip(=true), -Dmaven.test.skip.exec, -DskipITs
+MAVEN_SKIP_TESTS = re.compile(
+    r"-D(skipTests|maven\.test\.skip(\.exec)?|skipITs)(=(?!false\b)\S*)?(?=\s|$|['\"])")
+# Gradle (só em comandos gradle/gradlew): -x test / --exclude-task check / -x :modulo:integrationTest
+GRADLE_EXCLUDED_TASK = re.compile(r"(test|check)", re.IGNORECASE)
+
+
+def load_local_repos_dir():
+    value = os.environ.get("LOCAL_REPOS_DIR")
+    env_file = os.path.join(HUB_ROOT, ".env")
+    if not value and os.path.isfile(env_file):
+        with open(env_file, encoding="utf-8") as fh:
+            for line in fh:
+                key, sep, val = line.partition("=")
+                if sep and key.strip() == "LOCAL_REPOS_DIR":
+                    value = val.strip().strip('"')
+    return os.path.realpath(value or "/home/sonne/projects")
+
+
+def is_inside(path, root):
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def current_branch(directory):
+    try:
+        out = subprocess.run(
+            ["git", "-C", directory, "branch", "--show-current"],
+            capture_output=True, text=True, timeout=5,
+        )
+        return out.stdout.strip() if out.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+FINDINGS = []  # (decisão, motivo); "deny" prevalece sobre "ask"
+
+
+def decide(decision, reason):
+    FINDINGS.append((decision, reason))
+
+
+def emit():
+    if not FINDINGS:
+        return
+    denies = [r for d, r in FINDINGS if d == "deny"]
+    decision = "deny" if denies else "ask"
+    reasons = denies or [r for _, r in FINDINGS]
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": " | ".join(dict.fromkeys(reasons)),
+        }
+    }, ensure_ascii=False))
+
+
+# --- Escrita de arquivos -----------------------------------------------------
+def check_file_write(tool_input, cwd):
+    raw = tool_input.get("file_path") or tool_input.get("notebook_path")
+    if not raw:
+        return
+    path = os.path.realpath(os.path.join(cwd, os.path.expanduser(raw)))
+
+    if is_inside(path, WORKSPACE):
+        return
+    if is_inside(path, HUB_ROOT):
+        branch = current_branch(HUB_ROOT)
+        if branch in PROTECTED_BRANCHES:
+            decide("deny",
+                   f"AGENTS.md §6: o Hub está na branch '{branch}'. Crie uma branch "
+                   f"(ex.: git switch -c docs/<descricao>) antes de editar {path}.")
+        return
+
+    home = os.path.expanduser("~")
+    if is_inside(path, os.path.join(home, ".claude")) or re.match(r"^/tmp/claude-[^/]+/", path):
+        return
+
+    local_repos = load_local_repos_dir()
+    if is_inside(path, local_repos):
+        decide("deny",
+               f"AGENTS.md §1: {path} fica em $LOCAL_REPOS_DIR ({local_repos}). Repositórios alvo só "
+               f"são alterados dentro de workspace/ (scripts/prepare-workspace.sh <repo> <branch>).")
+        return
+    decide("ask", f"Escrita fora do Hub e de workspace/: {path}. Confirme se é intencional.")
+
+
+# --- Bash --------------------------------------------------------------------
+def split_segments(command):
+    """Divide em comandos simples (;, &&, ||, |, quebras de linha) e tokeniza cada um."""
+    for part in re.split(r"\|\||&&|[;|\n]", command):
+        try:
+            tokens = shlex.split(part, comments=True)
+        except ValueError:
+            tokens = part.split()
+        if tokens:
+            yield tokens
+
+
+def parse_git(tokens, cwd):
+    """Retorna (subcomando, args, diretório) se o comando for git; senão None."""
+    while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):  # VAR=x git ...
+        tokens = tokens[1:]
+    if not tokens or os.path.basename(tokens[0]) != "git":
+        return None
+    i, directory = 1, cwd
+    while i < len(tokens) and tokens[i].startswith("-"):
+        opt = tokens[i]
+        if opt == "-C" and i + 1 < len(tokens):
+            directory = os.path.join(directory, os.path.expanduser(tokens[i + 1]))
+            i += 2
+        elif opt in ("-c", "--git-dir", "--work-tree", "--namespace") and i + 1 < len(tokens):
+            i += 2
+        else:
+            i += 1
+    if i >= len(tokens):
+        return None
+    return tokens[i], tokens[i + 1:], directory
+
+
+def check_git_push(args, directory):
+    for arg in args:
+        if arg in ("--force", "-f") or (re.match(r"^-[a-zA-Z]*f[a-zA-Z]*$", arg) and not arg.startswith("--")):
+            decide("deny",
+                   "AGENTS.md §4: git push --force é proibido. Na sua própria branch, se indispensável, "
+                   "use --force-with-lease.")
+    positional = [a for a in args if not a.startswith("-")]
+    refspecs = positional[1:]  # o primeiro posicional é o remoto
+    for ref in refspecs:
+        if ref.startswith("+"):
+            decide("deny", f"AGENTS.md §4: refspec forçado '{ref}' equivale a git push --force.")
+        target = ref.split(":")[-1].removeprefix("refs/heads/")
+        if target in PROTECTED_BRANCHES:
+            decide("deny", f"AGENTS.md §4: push para '{target}' é proibido. Entregue por branch + PR.")
+    if not refspecs:
+        branch = current_branch(directory)
+        if branch in PROTECTED_BRANCHES:
+            decide("deny", f"AGENTS.md §4: a branch atual é '{branch}'; push para ela é proibido.")
+
+
+def gradle_skipped_task(tokens):
+    """Retorna a task de teste excluída (-x/--exclude-task) num comando gradle/gradlew, se houver."""
+    if not tokens or os.path.basename(tokens[0]) not in ("gradle", "gradlew"):
+        return None
+    for i, tok in enumerate(tokens):
+        task = None
+        if tok in ("-x", "--exclude-task") and i + 1 < len(tokens):
+            task = tokens[i + 1]
+        elif tok.startswith("--exclude-task="):
+            task = tok.split("=", 1)[1]
+        if task and GRADLE_EXCLUDED_TASK.search(task):
+            return f"{tok} {task}" if "=" not in tok else tok
+    return None
+
+
+def ask_skip_tests(found):
+    decide("ask",
+           f"AGENTS.md §4: o comando pula testes ('{found}'). Isso não pode ser usado para fazer "
+           f"um sensor passar. Confirme se é um uso legítimo (ex.: instalar um módulo dependente).")
+
+
+def check_bash(tool_input, cwd):
+    command = tool_input.get("command") or ""
+    directory = cwd
+    for tokens in split_segments(command):
+        if tokens[0] == "cd" and len(tokens) > 1:  # cd repo && git push ...
+            directory = os.path.join(directory, os.path.expanduser(tokens[1]))
+            continue
+        skipped = gradle_skipped_task(tokens)
+        if skipped:
+            ask_skip_tests(skipped)
+        parsed = parse_git(tokens, directory)
+        if not parsed:
+            continue
+        sub, args, directory = parsed
+        if sub == "push":
+            check_git_push(args, directory)
+        elif sub == "commit":
+            branch = current_branch(directory)
+            if branch in PROTECTED_BRANCHES:
+                decide("deny",
+                       f"AGENTS.md §4/§6: commit em '{branch}' é proibido. Crie uma branch antes "
+                       f"(git switch -c <tipo>/<descricao>).")
+
+    match = MAVEN_SKIP_TESTS.search(command)
+    if match:
+        ask_skip_tests(match.group(0).strip())
+
+
+def main():
+    try:
+        event = json.load(sys.stdin)
+    except json.JSONDecodeError:
+        return
+    tool = event.get("tool_name", "")
+    tool_input = event.get("tool_input") or {}
+    cwd = event.get("cwd") or os.getcwd()
+    if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        check_file_write(tool_input, cwd)
+    elif tool == "Bash":
+        check_bash(tool_input, cwd)
+    emit()
+
+
+if __name__ == "__main__":
+    main()
