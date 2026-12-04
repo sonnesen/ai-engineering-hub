@@ -321,7 +321,10 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
   ganha as colunas Baseline e Resultado. Sem `--baseline`, mostra Resultado e Tempo.
 - Resultados por sensor: `verde`, `vermelho (saída N)`, `indisponível (comando não encontrado)`, `tempo esgotado`
   (`--timeout`, padrão 30 min) ou `não configurado (...)`. Nos testes, conta passando/falhando/pulados a partir da
-  saída do Maven (Surefire/Failsafe), pytest, jest, vitest e `node --test`. Gradle não imprime contagem.
+  saída do Maven (Surefire/Failsafe), pytest, jest, vitest e `node --test`. No Gradle, que não imprime contagem, lê
+  os relatórios JUnit XML de `build/test-results/<tarefa>/`. Valem os desta execução e, com o build verde, os de
+  tarefas `UP-TO-DATE`/do cache, sinalizados como "(inclui resultados do cache do Gradle)". Com o build vermelho,
+  XML antigo é ignorado, porque pode ser de outra versão do código.
 - Cobertura de linhas em %: dos relatórios XML/CSV do JaCoCo gerados na execução (agregado, se houver; senão, soma
   dos módulos; no Gradle o XML vem desligado, habilite `reports.xml.required`), da linha `TOTAL` do pytest-cov e da
   linha "All files" do jest/vitest (coluna `% Lines`, quando o script de teste liga a cobertura).
