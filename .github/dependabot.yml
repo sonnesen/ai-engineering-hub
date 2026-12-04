@@ -1,0 +1,9 @@
+# Mantém as actions do CI fixadas por SHA atualizadas (abre PR com o novo SHA e o comentário da versão).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci

@@ -13,6 +13,7 @@
 #      workflow citado no modelo existe.
 #   7. Toda stack sem guia que o detect-stack.sh pode emitir é citada no AGENTS.md e no README.md.
 #   8. Toda stack com guia que o detect-stack.sh pode emitir tem plano no run-sensors.sh.
+#   9. Toda action dos workflows do CI está fixada por SHA completo (o Dependabot atualiza).
 # =============================================================================
 set -euo pipefail
 
@@ -67,6 +68,12 @@ while IFS= read -r stack; do
   grep -qE "^[[:space:]]+([a-z|-]+\|)?$stack(\|[a-z|-]+)?\)" scripts/run-sensors.sh \
     || err "detect-stack.sh emite '$stack', mas scripts/run-sensors.sh não tem plano para ela"
 done < <(grep -ohE '(stacks\+=|stacks=)\("[a-z-]+"\)' scripts/lib/detect-stack.sh | grep -oE '"[a-z-]+"' | tr -d '"' | sort -u)
+
+# 9. Actions fixadas por SHA (tag é mutável; supply chain)
+while IFS= read -r line; do
+  [[ "$line" =~ uses:[[:space:]]*[^@[:space:]]+@[0-9a-f]{40}([[:space:]]|$) ]] \
+    || err "action não fixada por SHA completo: ${line#*uses:}"
+done < <(grep -hE '^[[:space:]]*-?[[:space:]]*uses:' .github/workflows/*.yml | grep -v 'uses:[[:space:]]*\./')
 
 if [[ $errors -gt 0 ]]; then
   printf '%d problema(s) de coerência na documentação.\n' "$errors" >&2
