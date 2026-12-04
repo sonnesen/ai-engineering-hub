@@ -25,20 +25,51 @@ HUB_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HUB_NAME="$(basename "$HUB_ROOT")"
 WORKSPACE_DIR="$HUB_ROOT/workspace"
 
-# Carrega LOCAL_REPOS_DIR/GITHUB_OWNER do .env do hub, se existir.
-# Variáveis já exportadas no ambiente têm precedência sobre o .env.
-if [[ -f "$HUB_ROOT/.env" ]]; then
-  while IFS='=' read -r key value || [[ -n "$key" ]]; do
-    key="${key//[[:space:]]/}"
+log()  { printf '\033[1;34m[prepare]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[prepare]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[prepare] ERRO:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# --- Configuração ------------------------------------------------------------
+# Lê o .env do Hub para ENVFILE_<CHAVE>. Formato (mesmas regras do hook de guardrails):
+#   CHAVE=valor · `export CHAVE=valor` · espaços ao redor de `=` · aspas simples ou duplas
+#   `# comentário` em linha própria ou após o valor (fora de aspas) · `~/` vira $HOME · CRLF
+# Chave repetida: vale a última. Chave desconhecida ou linha inválida: aviso, e a linha é ignorada.
+ENV_LINE_RE='^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=[[:space:]]*(.*)$'
+DOUBLE_QUOTED_RE='^"([^"]*)"[[:space:]]*(#.*)?$'   # aspas, com comentário opcional depois
+SINGLE_QUOTED_RE="^'([^']*)'[[:space:]]*(#.*)?\$"
+load_env_file() {
+  local file="$1" line key value n=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    n=$((n + 1))
+    line="${line%$'\r'}"
+    line="${line#"${line%%[![:space:]]*}"}"   # remove espaços à esquerda
+    line="${line%"${line##*[![:space:]]}"}"   # e à direita
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    if [[ ! "$line" =~ $ENV_LINE_RE ]]; then
+      warn ".env linha $n ignorada (formato esperado: CHAVE=valor): $line"
+      continue
+    fi
+    key="${BASH_REMATCH[2]}"; value="${BASH_REMATCH[3]}"
+    if [[ "$value" =~ $DOUBLE_QUOTED_RE || "$value" =~ $SINGLE_QUOTED_RE ]]; then
+      value="${BASH_REMATCH[1]}"
+    else
+      value="${value%%[[:space:]]#*}"           # comentário no fim da linha
+      value="${value%"${value##*[![:space:]]}"}"
+    fi
+    # shellcheck disable=SC2088  # compara o til literal do arquivo, para expandi-lo aqui
+    if [[ "$value" == "~" || "$value" == "~/"* ]]; then
+      value="$HOME${value:1}"
+    fi
     case "$key" in
-      LOCAL_REPOS_DIR|GITHUB_OWNER)
-        if [[ -z "${!key:-}" ]]; then
-          value="${value%\"}"; value="${value#\"}"
-          printf -v "$key" '%s' "$value"
-        fi
-        ;;
+      LOCAL_REPOS_DIR|GITHUB_OWNER) printf -v "ENVFILE_$key" '%s' "$value" ;;
+      *) warn ".env linha $n: chave desconhecida '$key' ignorada (use LOCAL_REPOS_DIR ou GITHUB_OWNER)." ;;
     esac
-  done < "$HUB_ROOT/.env"
+  done < "$file"
+}
+
+ENVFILE_LOCAL_REPOS_DIR="" ENVFILE_GITHUB_OWNER=""
+if [[ -f "$HUB_ROOT/.env" ]]; then
+  load_env_file "$HUB_ROOT/.env"
 fi
 
 # Valores padrão portáveis: a pasta que contém o Hub e o dono do remoto origin do Hub.
@@ -50,12 +81,9 @@ default_github_owner() {
   fi
   return 0
 }
-LOCAL_REPOS_DIR="${LOCAL_REPOS_DIR:-$(dirname "$HUB_ROOT")}"
-GITHUB_OWNER="${GITHUB_OWNER:-$(default_github_owner)}"
-
-log()  { printf '\033[1;34m[prepare]\033[0m %s\n' "$*"; }
-warn() { printf '\033[1;33m[prepare]\033[0m %s\n' "$*" >&2; }
-die()  { printf '\033[1;31m[prepare] ERRO:\033[0m %s\n' "$*" >&2; exit 1; }
+# Precedência: variável de ambiente > .env do Hub > padrão.
+LOCAL_REPOS_DIR="${LOCAL_REPOS_DIR:-${ENVFILE_LOCAL_REPOS_DIR:-$(dirname "$HUB_ROOT")}}"
+GITHUB_OWNER="${GITHUB_OWNER:-${ENVFILE_GITHUB_OWNER:-$(default_github_owner)}}"
 
 usage() {
   cat <<EOF

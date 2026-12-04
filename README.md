@@ -142,6 +142,10 @@ Formas de sobrescrever (ordem de precedência):
    ```
 3. Valores padrão (acima).
 
+O `.env` aceita `export CHAVE=valor`, espaços ao redor de `=`, aspas simples ou duplas, `~/` e comentários
+com `#`; chave repetida vale a última. Chaves desconhecidas (ex.: erro de digitação) e linhas inválidas são
+ignoradas **com aviso**. O `prepare-workspace.sh` e o hook de guardrails leem o arquivo com as mesmas regras.
+
 Para conferir os valores em uso: `scripts/prepare-workspace.sh --help`.
 
 ## Uso dos scripts
