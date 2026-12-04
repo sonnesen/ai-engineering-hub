@@ -96,9 +96,11 @@ pare e reporte ao usuário.
 
 ```
 .claude/    settings.json + hooks/guardrails.py (guardrails impostos ao Claude Code)
-scripts/    prepare-workspace.sh, cleanup-workspace.sh
+.github/    workflows/ci.yml (roda scripts/test.sh em cada PR)
+scripts/    prepare-workspace.sh, cleanup-workspace.sh, test.sh, lib/detect-stack.sh
 stacks/     guias por linguagem/framework (padrões + sensores); Java = java-core + framework
 workflows/  procedimentos por tipo de tarefa
+tests/      testes dos scripts, do hook e da coerência da documentação
 workspace/  worktrees/clones temporários (ignorado pelo git)
 ```
 
@@ -109,8 +111,10 @@ Quando a tarefa for evoluir este Hub (guias, workflows, scripts ou este arquivo)
 - Trabalhe direto na pasta do Hub; não use `workspace/` (o `prepare-workspace.sh` recusa o próprio Hub).
 - Crie uma branch **antes** de editar (`docs/...`, `feat/...`, `fix/...`); nunca commite em `master`.
   Entrega por commit semântico + PR, como na §3; merge só com confirmação do usuário (§4).
-- Mudanças em `scripts/`: valide com `bash -n`, `shellcheck` (se disponível) e execução em modo somente
-  leitura contra repositórios reais; registre a evidência no PR.
+- Rode `scripts/test.sh` antes de abrir o PR (o CI roda o mesmo em cada PR) e mantenha-o verde.
+  Mudança de comportamento em `scripts/` ou no hook exige teste novo ou ajustado em `tests/`;
+  mudanças em `scripts/` também são validadas em modo somente leitura contra repositórios reais.
+  Registre a evidência no PR.
 - Mantenha `AGENTS.md`, `README.md`, `stacks/`, `workflows/` e `scripts/` coerentes entre si.
   `CLAUDE.md` é symlink para este arquivo: não o substitua por um arquivo comum.
 - A exceção vale só para a pasta do Hub: os demais repositórios de `$LOCAL_REPOS_DIR` continuam intocáveis.
