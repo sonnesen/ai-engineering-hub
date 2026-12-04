@@ -8,6 +8,7 @@ $LOCAL_REPOS_DIR temporários, e HOME temporário.
 """
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -525,6 +526,24 @@ class GuardrailsTest(unittest.TestCase):
                         "poetry install", "npm run build"):
             with self.subTest(command=command):
                 self.assertEqual(self.bash(command, cwd=self.ws_feat), "segue")
+
+    # --- organização do hook -----------------------------------------------------
+    def test_sem_claude_project_dir_o_hub_vem_do_caminho_do_hook(self):
+        """O HUB_ROOT de reserva (hub_guardrails/core.py, três níveis acima) acha a raiz do Hub."""
+        shutil.copytree(HOOK.parent, self.hub / ".claude" / "hooks",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        subprocess.run(["git", "-C", str(self.hub), "switch", "-q", "-c", "master"], check=True,
+                       env={**os.environ, **GIT_ENV})
+        event = {"tool_name": "Write", "tool_input": {"file_path": str(self.hub / "README.md")}, "cwd": str(self.hub)}
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+        env.update(GIT_ENV, LOCAL_REPOS_DIR=str(self.projects), HOME=str(self.home))
+        result = subprocess.run(["python3", str(self.hub / ".claude" / "hooks" / "guardrails.py")],
+                                input=json.dumps(event), capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = json.loads(result.stdout)["hookSpecificOutput"]
+        self.assertEqual(out["permissionDecision"], "deny")
+        # §6 (Hub em master), e não §1: com o HUB_ROOT errado, o Hub pareceria um repositório local.
+        self.assertIn("AGENTS.md §6", out["permissionDecisionReason"])
 
     # --- ações irreversíveis ----------------------------------------------
     def test_gh_pr_merge_pede_confirmacao(self):
