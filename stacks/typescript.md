@@ -1,6 +1,7 @@
 # Guia de Stack — TypeScript
 
-Carregue este guia quando o repositório tiver `tsconfig.json` ou `package.json`.
+Carregue este guia quando o repositório tiver `tsconfig*.json` na raiz ou a dependência `typescript` no
+`package.json`. `package.json` sem TypeScript → `stacks/javascript.md`.
 
 ## 1. Descoberta rápida
 
