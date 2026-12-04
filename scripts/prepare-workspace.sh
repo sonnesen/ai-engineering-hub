@@ -122,8 +122,12 @@ detect_stack() {
      || compgen -G "$dir/requirements*.txt" >/dev/null; then
     stacks+=("python")
   fi
-  if [[ -f "$dir/tsconfig.json" || -f "$dir/package.json" ]]; then
+  # TypeScript: tsconfig*.json na raiz ou dependência "typescript"; senão, package.json é JavaScript.
+  if compgen -G "$dir/tsconfig*.json" >/dev/null \
+     || { [[ -f "$dir/package.json" ]] && grep -q '"typescript"[[:space:]]*:' "$dir/package.json"; }; then
     stacks+=("typescript")
+  elif [[ -f "$dir/package.json" ]]; then
+    stacks+=("javascript")
   fi
   if [[ ${#stacks[@]} -eq 0 ]]; then
     echo "desconhecida"
