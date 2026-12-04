@@ -1,7 +1,7 @@
 # ai-engineering-hub
 
 Torre de controle centralizada para **manter, refatorar e evoluir** repositórios do GitHub
-(Java com Spring Boot, Quarkus ou Micronaut, Python e TypeScript) com agentes de IA de forma **determinística, segura e governada**.
+(Java com Spring Boot, Quarkus ou Micronaut, Python, TypeScript e JavaScript) com agentes de IA de forma **determinística, segura e governada**.
 
 ## Filosofia: Harness Engineering
 
@@ -34,6 +34,7 @@ ai-engineering-hub/
 │   ├── java-spring.md
 │   ├── java-quarkus.md
 │   ├── java-micronaut.md
+│   ├── javascript.md
 │   ├── python.md
 │   └── typescript.md
 ├── workflows/                # procedimentos por tipo de tarefa
@@ -52,7 +53,8 @@ ai-engineering-hub/
 | Java + Quarkus | build contém `quarkus` | `java-core.md` + `stacks/java-quarkus.md` |
 | Java + Micronaut | build contém `micronaut` | `java-core.md` + `stacks/java-micronaut.md` |
 | Python | `pyproject.toml`, `requirements*.txt`, `setup.py`, `setup.cfg` | `stacks/python.md` |
-| TypeScript | `tsconfig.json`, `package.json` | `stacks/typescript.md` |
+| TypeScript | `tsconfig*.json` na raiz ou dependência `typescript` no `package.json` | `stacks/typescript.md` |
+| JavaScript | `package.json` sem TypeScript | `stacks/javascript.md` |
 
 O guia do framework Java **complementa** o `java-core.md` (que define os sensores base) e nunca o substitui.
 Anotações e bibliotecas de Spring, Quarkus e Micronaut não se misturam (guardrail em `AGENTS.md` §4).

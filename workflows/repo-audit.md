@@ -30,11 +30,11 @@
 - [ ] Cobertura (se mensurável) e módulos críticos sem testes.
 
 ### 4. Sensores ausentes
-| Sensor                   | Java               | Python          | TypeScript       | Presente? |
+| Sensor                   | Java               | Python          | TypeScript/JS    | Presente? |
 |--------------------------|--------------------|-----------------|------------------|-----------|
 | Formatação               | Spotless           | ruff format     | Prettier         |           |
 | Lint/estilo              | Checkstyle/PMD     | ruff check      | ESLint           |           |
-| Tipos                    | (compilador)       | mypy/pyright    | tsc strict       |           |
+| Tipos                    | (compilador)       | mypy/pyright    | tsc strict (JS: checkJs, se já usado) | |
 | Arquitetura              | ArchUnit           | import-linter   | dependency-cruiser |         |
 | Cobertura                | JaCoCo             | pytest-cov      | vitest/jest cov  |           |
 | Dependências vulneráveis | OWASP dep-check / Dependabot | pip-audit | npm audit   |           |
