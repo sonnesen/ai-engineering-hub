@@ -92,7 +92,7 @@ test_plano_python_sem_ferramentas() {
   plan
   assert_eq 0 "$status"
   assert_contains "$output" "Lint	— (não configurado: sem ruff configurado)"
-  assert_contains "$output" "Testes	— (não configurado: sem pytest configurado)"
+  assert_contains "$output" "Testes	— (não configurado: sem pytest, Django nem testes unittest)"
 }
 
 test_plano_typescript_com_pnpm_e_scripts() {
@@ -222,7 +222,7 @@ test_sem_nenhum_sensor_configurado_nao_e_verde() {
   sensors "$APP"
   assert_eq 1 "$status"
   assert_contains "$output" "Nenhum sensor configurado"
-  assert_contains "$output" "| Testes | — | não configurado (sem pytest configurado) | - |"
+  assert_contains "$output" "| Testes | — | não configurado (sem pytest, Django nem testes unittest) | - |"
 }
 
 test_javascript_usa_scripts_typecheck_e_format_check() {
@@ -433,4 +433,83 @@ printf "<testsuites><testsuite name=\"a.ATest\" tests=\"7\" skipped=\"3\" failur
   sensors "$APP" --baseline "$baseline"
   assert_eq 3 "$status"
   assert_contains "$output" "(passando 6 → 4; pulados 1 → 3)"
+}
+
+# --- Django e unittest (sem pytest) ------------------------------------------------
+test_plano_django_com_e_sem_coverage() {
+  setup_hub; put requirements.txt 'Django==4.2'; put manage.py 'import os'
+  plan
+  assert_eq 0 "$status"
+  assert_contains "$output" "Testes	python3 manage.py test"
+  assert_contains "$output" "Cobertura	— (não configurado: sem coverage)"
+  put requirements.txt 'Django==4.2
+coverage==7.4'
+  plan
+  assert_contains "$output" "Testes + cobertura	coverage run manage.py test && coverage report"
+}
+
+test_plano_django_detectado_pelo_manage_py_e_com_uv() {
+  setup_hub; put uv.lock ''; put pyproject.toml '[project]
+name = "x"'
+  put manage.py 'os.environ.setdefault("DJANGO_SETTINGS_MODULE", "site.settings")'
+  plan
+  assert_contains "$output" "Testes	uv run python manage.py test"
+}
+
+test_plano_unittest_na_raiz_e_em_pasta_sem_init() {
+  setup_hub; put setup.py 'from setuptools import setup'; put pkg/test_a.py 'import unittest'
+  put pkg/__init__.py ''
+  plan
+  assert_contains "$output" "Testes	python3 -m unittest discover"
+  [[ "$output" != *"discover -s"* ]] || fail "não deveria usar -s"
+  setup_hub; put requirements.txt 'requests'; put tests/test_b.py 'from unittest import TestCase'
+  plan
+  assert_contains "$output" "Testes	python3 -m unittest discover -s tests"
+}
+
+test_plano_com_pytest_continua_usando_pytest() {
+  setup_hub; put requirements.txt 'Django
+pytest-django
+pytest'
+  put manage.py ''
+  plan
+  assert_contains "$output" "Testes	pytest"
+  [[ "$output" != *"manage.py test"* ]] || fail "com pytest, não deveria usar manage.py test"
+}
+
+test_plano_sem_testes_unittest_em_venv() {
+  setup_hub; put requirements.txt 'flask'; put .venv/lib/test_x.py 'import unittest'
+  plan
+  assert_contains "$output" "Testes	— (não configurado: sem pytest, Django nem testes unittest)"
+}
+
+test_conta_testes_do_unittest_e_do_django() {
+  setup_hub; put requirements.txt 'Django'; put manage.py ''
+  fake_tool python3 'echo "Creating test database for alias '"'"'default'"'"'..." >&2
+echo "..sFx" >&2; echo "----------------------------------------------------------------------" >&2
+echo "Ran 9 tests in 0.042s" >&2; echo "" >&2
+echo "FAILED (failures=1, errors=1, skipped=2, expected failures=1)" >&2; exit 1'
+  sensors "$APP"
+  assert_eq 1 "$status"
+  assert_contains "$output" "| Testes | \`python3 manage.py test\` | vermelho (saída 1): 4 passando, 2 falhando, 3 pulados |"
+}
+
+test_conta_unittest_ok_e_cobertura_do_coverage() {
+  setup_hub; put requirements.txt 'coverage'; put tests/test_a.py 'import unittest'
+  fake_tool coverage 'case "$1" in
+  run) printf "...\n------\nRan 3 tests in 0.001s\n\nOK (skipped=1)\n" >&2 ;;
+  report) printf "Name    Stmts   Miss  Cover\nTOTAL      40      4    90%%\n" ;;
+esac'
+  sensors "$APP"
+  assert_eq 0 "$status"
+  assert_contains "$output" "| Testes + cobertura | \`coverage run -m unittest discover -s tests && coverage report\` | verde: 2 passando, 1 pulados; 90% das linhas cobertas |"
+}
+
+test_plano_pipenv_usa_pipenv_run() {
+  setup_hub; put Pipfile '[packages]
+django = "*"'
+  put Pipfile.lock '{}'; put manage.py 'os.environ.setdefault("DJANGO_SETTINGS_MODULE", "x.settings")'
+  plan
+  assert_eq 0 "$status"
+  assert_contains "$output" "Testes	pipenv run python manage.py test"
 }
