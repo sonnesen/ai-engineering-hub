@@ -14,6 +14,7 @@
 #   7. Toda stack sem guia que o detect-stack.sh pode emitir é citada no AGENTS.md e no README.md.
 #   8. Toda stack com guia que o detect-stack.sh pode emitir tem plano no run-sensors.sh.
 #   9. Toda action dos workflows do CI está fixada por SHA completo (o Dependabot atualiza).
+#  10. Todo script no allowlist de .claude/settings.json existe e é executável.
 # =============================================================================
 set -euo pipefail
 
@@ -74,6 +75,14 @@ while IFS= read -r line; do
   [[ "$line" =~ uses:[[:space:]]*[^@[:space:]]+@[0-9a-f]{40}([[:space:]]|$) ]] \
     || err "action não fixada por SHA completo: ${line#*uses:}"
 done < <(grep -hE '^[[:space:]]*-?[[:space:]]*uses:' .github/workflows/*.yml | grep -v 'uses:[[:space:]]*\./')
+
+# 10. Allowlist de permissões aponta para scripts reais
+while IFS= read -r script; do
+  [[ -x "$script" ]] || err ".claude/settings.json libera '$script', que não existe ou não é executável"
+done < <(python3 -c 'import json
+for rule in json.load(open(".claude/settings.json")).get("permissions", {}).get("allow", []):
+    if rule.startswith("Bash(") and rule.endswith(")"):
+        print(rule[5:-1].split(":")[0].split(" ")[0])')
 
 if [[ $errors -gt 0 ]]; then
   printf '%d problema(s) de coerência na documentação.\n' "$errors" >&2
