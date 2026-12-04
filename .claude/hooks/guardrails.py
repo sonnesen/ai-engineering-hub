@@ -42,16 +42,41 @@ MAVEN_SKIP_TESTS = re.compile(
 GRADLE_EXCLUDED_TASK = re.compile(r"(test|check)", re.IGNORECASE)
 
 
+ENV_LINE = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
+QUOTED = re.compile(r"""^(["'])(.*?)\1\s*(?:#.*)?$""")  # aspas, com comentário opcional depois
+
+
+def read_env_file(path):
+    """Lê o .env do Hub com as mesmas regras do prepare-workspace.sh: `export` opcional,
+    espaços ao redor de `=`, aspas simples ou duplas, comentários (linha própria ou após o
+    valor, fora de aspas), `~/` -> $HOME, CRLF. Chave repetida: vale a última."""
+    values = {}
+    with open(path, encoding="utf-8") as fh:
+        for raw in fh:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            match = ENV_LINE.match(line)
+            if not match:
+                continue
+            key, value = match.group(1), match.group(2).strip()
+            quoted = QUOTED.match(value)
+            if quoted:
+                value = quoted.group(2)
+            else:
+                value = re.split(r"\s#", value, maxsplit=1)[0].strip()
+            if value == "~" or value.startswith("~/"):
+                value = os.path.expanduser("~") + value[1:]
+            values[key] = value
+    return values
+
+
 def load_local_repos_dir():
+    """Precedência: variável de ambiente > .env do Hub > pasta que contém o Hub."""
     value = os.environ.get("LOCAL_REPOS_DIR")
     env_file = os.path.join(HUB_ROOT, ".env")
     if not value and os.path.isfile(env_file):
-        with open(env_file, encoding="utf-8") as fh:
-            for line in fh:
-                key, sep, val = line.partition("=")
-                if sep and key.strip() == "LOCAL_REPOS_DIR":
-                    value = val.strip().strip('"')
-    # Padrão: a pasta que contém o Hub (mesma regra do prepare-workspace.sh).
+        value = read_env_file(env_file).get("LOCAL_REPOS_DIR")
     return os.path.realpath(value or os.path.dirname(HUB_ROOT))
 
 
