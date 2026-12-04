@@ -180,6 +180,7 @@ Limitações:
   controller, DTO, tipo exportado) não é detectada: fica para a revisão do diff e para a validação de contrato
   do workflow.
 - Dependência nova só é detectada em Edit/Write e nos comandos de "add" listados. Via `sed` num manifesto, não.
+  O `Pipfile` (Pipenv) também não é verificado.
   Em `pyproject.toml` e `*.versions.toml`, a comparação usa `tomllib` (Python ≥ 3.11); com Python mais antigo,
   esses dois arquivos não são verificados.
 - Vale só para o Claude Code aberto na raiz do Hub; outros agentes seguem apenas o `AGENTS.md`.
