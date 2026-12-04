@@ -1,8 +1,8 @@
-"""gh irreversível, cleanup --force, testes pulados e adição de pacotes (AGENTS.md §4)."""
+"""gh irreversível, cleanup --force, testes pulados, adição de pacotes e limite de tentativas (AGENTS.md §4)."""
 import os
 import re
 
-from .core import decide
+from .core import WORKSPACE, decide, is_inside
 from .shell import strip_env_assignments, strip_wrappers
 
 
@@ -110,3 +110,45 @@ def ask_skip_tests(found):
     decide("ask",
            f"AGENTS.md §4: o comando pula testes ('{found}'). Isso não pode ser usado para fazer "
            f"um sensor passar. Confirme se é um uso legítimo (ex.: instalar um módulo dependente).")
+
+
+def attempt_limit(target):
+    """Sensores da última execução do run-sensors.sh em <target> que atingiram o limite de 3 tentativas."""
+    workspace = os.path.realpath(WORKSPACE)
+    target = os.path.realpath(target)
+    if not is_inside(target, workspace) or target == workspace:
+        return []
+    parts = os.path.relpath(target, workspace).split(os.sep)
+    runs_dir = os.path.join(workspace, ".sensors", parts[0], "/".join(parts[1:]) or "_raiz")
+    try:
+        last = max(d for d in os.listdir(runs_dir) if os.path.isdir(os.path.join(runs_dir, d)))
+        with open(os.path.join(runs_dir, last, "limite.tsv"), encoding="utf-8") as fh:
+            return [line.rstrip("\n").split("\t") for line in fh if line.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def check_attempt_limit(tokens, directory):
+    """Pede confirmação para rodar os sensores de novo depois de atingir o limite de 3 tentativas."""
+    tokens = strip_wrappers(strip_env_assignments(tokens))
+    if not tokens or os.path.basename(tokens[0]) != "run-sensors.sh":
+        return
+    args = tokens[1:]
+    if "--dry-run" in args or "-h" in args or "--help" in args:
+        return
+    positional, skip_next = [], False
+    for arg in args:
+        if skip_next:
+            skip_next = False
+        elif arg in ("--baseline", "--timeout"):
+            skip_next = True
+        elif not arg.startswith("-"):
+            positional.append(arg)
+    target = os.path.join(directory, os.path.expanduser(positional[0])) if positional else directory
+    hits = attempt_limit(target)
+    if hits:
+        shown = ", ".join(f"{h[0]} ({h[1]} falhas seguidas)" if len(h) > 1 else h[0] for h in hits)
+        decide("ask",
+               f"AGENTS.md §4: limite de 3 tentativas atingido em {target}: {shown}. Pare, desfaça a tentativa "
+               f"em andamento e reporte diagnóstico, hipóteses e próximos passos; rodar os sensores de novo "
+               f"só com a confirmação do usuário.")

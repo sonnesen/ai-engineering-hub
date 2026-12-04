@@ -103,6 +103,8 @@ regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guar
   "fazer passar" (`@Disabled`, `skip`, `# type: ignore`, `eslint-disable`, `-DskipTests` etc.).
 - **Limite de 3 tentativas**: se o mesmo sensor falhar 3 vezes seguidas para o mesmo problema,
   **pare**, desfaça a tentativa em andamento e reporte diagnóstico, hipóteses e próximos passos.
+  O `run-sensors.sh` marca a 3ª falha seguida (🛑, saída 4), e o hook passa a pedir confirmação
+  do usuário para rodar os sensores de novo naquele workspace.
 - Não altere APIs públicas, contratos, schemas de banco ou configurações de CI sem pedido explícito.
 - Não introduza dependências novas sem justificar no PR.
 - Nunca misture anotações ou bibliotecas entre Spring, Quarkus e Micronaut (ex.: não usar `@Autowired`

@@ -71,6 +71,6 @@ Regras:
 
 ## Critérios de parada
 
-- Mesmo sensor falhando 3 vezes → pare, reverta o passo atual, reporte.
+- Mesmo sensor falhando 3 vezes (o `run-sensors.sh` marca 🛑 e sai com 4) → pare, reverta o passo atual, reporte.
 - Comportamento difícil de caracterizar (não determinístico, dependente de ambiente externo) → reporte antes de prosseguir.
 - Escopo crescendo além do combinado → pare e peça confirmação.

@@ -8,7 +8,7 @@
 #     commitadas, commits que não estão em nenhum remoto e, em clone, stash;
 #   - estado do PR da branch (via gh; "-" com --no-pr ou sem gh autenticado);
 #   - última execução do run-sensors.sh (workspace/.sensors/<workspace>), com as
-#     regressões em relação à baseline, se houver.
+#     regressões em relação à baseline e o limite de 3 tentativas atingido, se houver.
 # No fim, sugere o cleanup dos workspaces com PR mergeado/fechado e sem pendências.
 #
 # Uso:
@@ -84,6 +84,7 @@ sensors_of() {  # <nome do workspace> -> resumo da última execução do run-sen
     n="$(count_lines "$(cat "$(dirname "$tsv")/regressoes.tsv")")"
     regressions=", $(plural "$n" regressão regressões)"
   fi
+  [[ -s "$(dirname "$tsv")/limite.tsv" ]] && regressions+=", limite de tentativas atingido"
   if [[ $total -eq 0 ]]; then echo "nenhum configurado$regressions ($when)"
   elif [[ $red -eq 0 ]]; then echo "verde $green/$total$regressions ($when)"
   else echo "vermelho $red/$total$regressions ($when)"; fi

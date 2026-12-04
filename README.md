@@ -141,6 +141,7 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | Escrita (Edit/Write ou via Bash) em `workspace/` em **CI** (`.github/workflows/`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/`, `azure-pipelines*.yml`...), **migration/schema** (`db/migration/`, `db/changelog/`, `migrations/`, `alembic/versions/`, Liquibase, Flyway, `schema.prisma`, `schema.sql`) ou **contrato** (`openapi*`/`swagger*`/`asyncapi*`, `*.proto`, `*.avsc`/`.avdl`, `*.graphql(s)`, `*.wsdl`); ignora `target/`, `build/`, `out/`, `node_modules/` | pede confirmação | §4 |
 | Edit/Write em `workspace/` que **acrescenta dependência** a `pom.xml`, `*.gradle(.kts)`, `*.versions.toml`, `package.json`, `pyproject.toml` (PEP 621, grupos, Poetry) ou `requirements*.txt`. O hook compara o arquivo inteiro antes e depois; trocar a versão de uma dependência existente segue | pede confirmação | §4 |
 | Adicionar pacote: `npm`/`pnpm`/`bun install` ou `add <pacote>`, `yarn add`, `uv add`, `poetry add` (instalar o que já está no manifesto segue) | pede confirmação | §4 |
+| `scripts/run-sensors.sh` num workspace (ou módulo) cuja última execução atingiu o limite de 3 tentativas (`limite.tsv`), mesmo no allowlist; `--dry-run` segue | pede confirmação | §4 |
 | Escrita em arquivo do Hub com o Hub numa branch protegida | **negada** | §6 |
 | Escrita (Edit/Write ou via Bash) no próprio hook (`.claude/hooks/`) ou em `.claude/settings*.json` do Hub: a mudança vale na hora | pede confirmação | §4 |
 | Escrita em outro repositório de `$LOCAL_REPOS_DIR` | **negada** | §1 |
@@ -352,7 +353,12 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
   o `cleanup-workspace.sh` os remove junto com o workspace.
 - Saída `0` só se algum sensor rodou e todos ficaram verdes; `1` se algum falhou ou se nenhum está configurado;
   `2` em erro de uso, stack sem guia ou monorepo sem módulo (ele pede o caminho do módulo); `3` se todos ficaram
-  verdes, mas há regressão em relação à `--baseline`.
+  verdes, mas há regressão em relação à `--baseline`; `4` se algum sensor atingiu o limite de 3 tentativas.
+- **Limite de 3 tentativas** (AGENTS §4): o script conta, nas execuções do mesmo workspace/módulo, quantas vezes
+  seguidas cada sensor rodou e não ficou verde. Na 3ª, marca "🛑 3ª falha seguida", grava `limite.tsv` e sai
+  com `4`; o `list-workspaces.sh` mostra "limite de tentativas atingido", e o hook pede confirmação do usuário
+  para rodar os sensores de novo ali. Um verde zera a contagem. "Mesmo problema" é aproximado por "mesmo
+  sensor": uma falha diferente no mesmo sensor também conta.
 - Não instala dependências (avisa se faltar `node_modules/`), não roda builds nativos (só se pedidos ou no CI, ver
   guias de framework) e roda com `CI=true` (evita modo *watch*). Só aceita pastas dentro de `workspace/`.
 

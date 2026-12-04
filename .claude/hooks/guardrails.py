@@ -33,6 +33,8 @@ Regras:
       (heurística: >, >>, tee, rm, mv, cp, ln, touch, mkdir, chmod, sed -i, perl -i, dd of=)
   Branch protegida = main, master e a branch padrão do remoto (<remote>/HEAD, ex.: develop).
     - adicionar pacote (npm/pnpm/yarn/bun add|install <pacote>, uv/poetry add) -> pede confirmação
+    - scripts/run-sensors.sh num workspace cuja última execução atingiu o limite de
+      3 tentativas (limite.tsv)                  -> pede confirmação
     - comandos que pulam testes (-DskipTests, gradle -x test, pytest --deselect/--ignore,
       --passWithNoTests, --testPathIgnorePatterns) e git commit/push --no-verify -> pede confirmação
 
@@ -48,7 +50,7 @@ Organização: este arquivo só lê o evento e despacha; as regras ficam em hub_
   shell.py           segmentos de comando, wrappers e alvos de escrita via Bash
   git.py             git: repositório alvo, push, leitura x escrita
   commit_secrets.py  segredos no commit
-  commands.py        gh, cleanup --force, testes pulados, adição de pacotes
+  commands.py        gh, cleanup --force, testes pulados, adição de pacotes, limite de tentativas
   bash.py            aplica as regras de Bash a cada segmento
 """
 import json

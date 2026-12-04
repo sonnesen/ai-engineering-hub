@@ -513,3 +513,44 @@ django = "*"'
   assert_eq 0 "$status"
   assert_contains "$output" "Testes	pipenv run python manage.py test"
 }
+
+# --- Limite de 3 tentativas (AGENTS.md §4) -------------------------------------------
+three_runs() {  # roda 3 vezes com FAKE_CHECKSTYLE dos argumentos ($1 $2 $3)
+  local i=0 code
+  for code in "$@"; do
+    i=$((i + 1)); [[ $i -gt 1 ]] && sleep 1
+    run env PATH="$TEST_TMP/bin:$PATH" FAKE_CHECKSTYLE="$code" "$SENSORS" "$APP"
+  done
+}
+
+test_terceira_falha_seguida_atinge_o_limite() {
+  maven_project
+  three_runs 1 1
+  assert_eq 1 "$status"
+  [[ "$output" != *"falha seguida"* ]] || fail "2ª falha ainda não é o limite"
+  assert_not_exists "$(last_run)/limite.tsv"
+  sleep 1; run env PATH="$TEST_TMP/bin:$PATH" FAKE_CHECKSTYLE=1 "$SENSORS" "$APP"
+  assert_eq 4 "$status"
+  assert_contains "$output" "| Estilo | \`mvn -B checkstyle:check\` | vermelho (saída 1) 🛑 **3ª falha seguida** |"
+  assert_contains "$output" "**Limite de 3 tentativas atingido**"
+  assert_contains "$output" "PARE (AGENTS.md §4)"
+  assert_contains "$(cat "$(last_run)/limite.tsv")" "Estilo	3"
+}
+
+test_verde_no_meio_zera_a_contagem() {
+  maven_project
+  three_runs 1 0 1
+  assert_eq 1 "$status"
+  sleep 1; run env PATH="$TEST_TMP/bin:$PATH" FAKE_CHECKSTYLE=1 "$SENSORS" "$APP"
+  assert_eq 1 "$status"  # 2 seguidas depois do verde
+  assert_not_exists "$(last_run)/limite.tsv"
+}
+
+test_limite_conta_por_sensor() {
+  maven_project
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_CHECKSTYLE=1 "$SENSORS" "$APP"; sleep 1
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_VERIFY=1 "$SENSORS" "$APP"; sleep 1
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_VERIFY=1 FAKE_CHECKSTYLE=1 "$SENSORS" "$APP"
+  assert_eq 1 "$status"  # Estilo: 1, verde, 1; Build: verde, 1, 1
+  assert_not_exists "$(last_run)/limite.tsv"
+}
