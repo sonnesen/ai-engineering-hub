@@ -5,14 +5,17 @@
 ## Pré-requisitos
 
 - [ ] Workspace: `scripts/prepare-workspace.sh <repo> build/upgrade-<alvo>`.
-- [ ] Guia da stack lido.
-- [ ] Escopo: quais dependências (ou "todas as patch/minor", ou "Spring Boot 2.7 → 3.x").
+- [ ] Guia da stack lido (`stacks/<stack>.md`; em Java, `java-core.md` + o guia do framework).
+- [ ] Escopo: quais dependências (ou "todas as patch/minor", ou um framework: "Spring Boot 2.7 → 3.x",
+      "Quarkus 2 → 3", "Micronaut 3 → 4").
 
 ## Passo 1 — Baseline verde
 
 1. Rode todos os sensores. Baseline vermelha → **pare e reporte**.
 2. Registre o estado do contrato público para comparação posterior:
-   - OpenAPI gerado (`/v3/api-docs`, arquivo `openapi.yaml`), tipos exportados (`.d.ts`), schemas de eventos, migrations.
+   - OpenAPI gerado (arquivo `openapi.yaml` ou endpoint do framework: Spring/springdoc `/v3/api-docs`,
+     Quarkus `/q/openapi`, Micronaut `META-INF/swagger/*.yml` gerado na compilação em `target/` ou `build/`),
+     tipos exportados (`.d.ts`), schemas de eventos, migrations.
 3. Inventário de dependências desatualizadas:
    - Maven: `./mvnw versions:display-dependency-updates versions:display-plugin-updates`
    - Gradle: `./gradlew dependencyUpdates` (se o plugin `ben-manes` existir) ou inspeção manual
@@ -26,12 +29,15 @@ Classifique cada atualização e defina a ordem:
 1. **Patch** (correções/segurança) — agrupáveis.
 2. **Minor** — por grupo coeso (ex.: família `jackson-*`, `@types/*`).
 3. **Major** — **uma por vez**, cada uma com leitura do changelog/guia de migração.
-4. **Framework/runtime** (Spring Boot, Java, Python, Node, TypeScript) — PR próprio, isolado.
+4. **Framework/runtime** (Spring Boot, Quarkus, Micronaut, Java, Python, Node, TypeScript) — PR próprio, isolado.
 
 Para cada major/framework, leia release notes e guia de migração e liste breaking changes relevantes
 (APIs removidas, mudanças de default, `javax.*` → `jakarta.*`, versão mínima de runtime etc.).
-Ferramentas de migração automática (OpenRewrite, `ruff --fix`, codemods) são bem-vindas, mas seu resultado
-deve ser revisado e validado pelos sensores.
+Ferramentas de migração automática são bem-vindas, mas seu resultado deve ser revisado e validado pelos sensores:
+- Spring Boot: receitas OpenRewrite de migração do Spring Boot;
+- Quarkus: `quarkus update` (`./mvnw quarkus:update` ou `./gradlew quarkusUpdate`), que aplica receitas OpenRewrite;
+- Micronaut: receitas OpenRewrite de migração para o Micronaut 4;
+- demais stacks: `ruff --fix`, codemods.
 
 ## Passo 3 — Atualização incremental
 
@@ -52,7 +58,13 @@ Regras:
 
 - Compare o contrato atual com o registrado no Passo 1 (diff do OpenAPI, tipos exportados, schemas).
 - Diferenças não intencionais → corrigir. Intencionais → documentar como **BREAKING CHANGE** no PR.
-- Verifique serialização (datas, nulls, enums) e configuração (propriedades renomeadas — ex.: `spring-boot-properties-migrator`).
+- Verifique serialização (datas, nulls, enums) e configuração (propriedades renomeadas ou removidas):
+  - Spring Boot: `spring-boot-properties-migrator` (temporário; remova antes do merge);
+  - Quarkus: propriedades ajustadas pelo `quarkus update` e avisos de configuração desconhecida no startup;
+  - Micronaut 4: Micronaut Serialization no lugar de Jackson (`@Serdeable`), validação em módulo próprio
+    (`micronaut-validation`) e annotation processors atualizados.
+- Projeto que entrega build nativo (Quarkus, Micronaut, Spring AOT): rode o sensor nativo do guia da stack —
+  atualização de framework costuma quebrar reflection e serialização só no nativo.
 - Execute a aplicação localmente, se viável, e cheque um smoke test (health check/endpoint principal).
 
 ## Passo 5 — Entrega

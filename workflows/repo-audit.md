@@ -30,7 +30,7 @@
 - [ ] Cobertura (se mensurável) e módulos críticos sem testes.
 
 ### 4. Sensores ausentes
-| Sensor                   | Java/Spring        | Python          | TypeScript       | Presente? |
+| Sensor                   | Java               | Python          | TypeScript       | Presente? |
 |--------------------------|--------------------|-----------------|------------------|-----------|
 | Formatação               | Spotless           | ruff format     | Prettier         |           |
 | Lint/estilo              | Checkstyle/PMD     | ruff check      | ESLint           |           |
@@ -40,7 +40,8 @@
 | Dependências vulneráveis | OWASP dep-check / Dependabot | pip-audit | npm audit   |           |
 
 ### 5. Dívida técnica
-- [ ] Versões desatualizadas/EOL (Java < 17, Spring Boot 2.x, Python < 3.10, Node sem LTS).
+- [ ] Versões desatualizadas/EOL (Java < 17, Spring Boot 2.x, Quarkus 2.x, Micronaut 3.x, Python < 3.10, Node sem LTS).
+  Framework Java ainda em `javax.*` indica migração pendente para `jakarta.*`.
 - [ ] Code smells recorrentes (ver `workflows/refactor-legacy.md`): classes deus, duplicação, lógica em controllers.
 - [ ] `TODO`/`FIXME`/`@Deprecated` (`git grep -nE "TODO|FIXME|HACK"`).
 - [ ] Antipadrões listados no guia da stack.
@@ -49,7 +50,11 @@
 - [ ] Segredos versionados: `git grep -nIiE "(password|secret|api[_-]?key|token)\s*[:=]"`, arquivos `.env`, chaves privadas.
   **Não copie valores de segredos para o relatório** — cite apenas arquivo/linha.
 - [ ] Dependências vulneráveis: `./mvnw org.owasp:dependency-check-maven:check`, `pip-audit`, `npm audit --omit=dev`.
-- [ ] SQL/comandos concatenados com input externo, desserialização insegura, CORS `*`, endpoints sem autenticação, `actuator` exposto.
+- [ ] SQL/comandos concatenados com input externo, desserialização insegura, CORS `*`, endpoints sem autenticação.
+- [ ] Endpoints de gerenciamento expostos sem autenticação em produção:
+  - Spring: `actuator` (`/actuator/env`, `/actuator/heapdump`...);
+  - Quarkus: `/q/*` (`/q/health`, `/q/metrics`, Dev UI habilitada fora de `%dev`);
+  - Micronaut: endpoints de gerenciamento (`/env`, `/beans`, `/loggers`) com `sensitive=false`.
 
 ## Template do relatório
 
