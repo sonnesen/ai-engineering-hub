@@ -54,7 +54,7 @@ Regras:
 
 ## Passo 6 — Entrega
 
-`git push -u origin <branch>` e `gh pr create` com:
+`git push -u origin <branch>` e `gh pr create`. Corpo no formato de `templates/pr-body.md` (seção "Correção de bug"), com:
 - Bug: esperado × observado e como reproduzir (link da issue, se houver; `Closes #N`).
 - Causa raiz e a correção aplicada.
 - Teste que reproduz o bug: nome e evidência de que falhava antes e passa depois.

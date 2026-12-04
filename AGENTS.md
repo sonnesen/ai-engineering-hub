@@ -80,9 +80,12 @@ regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guar
    `chore:`, `build:`, `docs:`), então:
    ```bash
    git push -u origin <branch>
-   gh pr create --base <branch-padrão> --title "<tipo>: <resumo>" --body "<contexto, mudanças, evidência dos sensores, riscos>"
+   gh pr create --base <branch-padrão> --title "<tipo>: <resumo>" --body-file - <<'PR'
+   <corpo no formato de templates/pr-body.md>
+   PR
    ```
-   O corpo do PR deve listar os sensores executados e seus resultados.
+   Siga `templates/pr-body.md` (o modelo de PR do repositório alvo, se existir, prevalece). O corpo
+   deve listar os sensores executados e seus resultados, inclusive falhas e sensores não executados.
 
 ## 4. Guardrails
 
@@ -112,6 +115,7 @@ pare e reporte ao usuário.
 scripts/    prepare-workspace.sh, cleanup-workspace.sh, test.sh, lib/ (detect-stack.sh, require-git.sh)
 stacks/     guias por linguagem/framework (padrões + sensores); Java = java-core + framework
 workflows/  procedimentos por tipo de tarefa
+templates/  modelos de saída (pr-body.md: corpo dos PRs nos repositórios alvo)
 tests/      testes dos scripts, do hook e da coerência da documentação
 workspace/  worktrees/clones temporários (ignorado pelo git)
 ```

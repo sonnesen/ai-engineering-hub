@@ -63,7 +63,7 @@ Regras:
 
 ## Passo 6 — Entrega
 
-`git push -u origin <branch>` e `gh pr create` com:
+`git push -u origin <branch>` e `gh pr create`. Corpo no formato de `templates/pr-body.md` (seção "Refatoração"), com:
 - Smells tratados e refatorações aplicadas.
 - Testes de caracterização adicionados.
 - Evidência dos sensores (antes × depois).
