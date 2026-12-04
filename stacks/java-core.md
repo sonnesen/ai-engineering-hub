@@ -77,6 +77,8 @@ SQL concatenado com input do usuário · `e.printStackTrace()`/`System.out` como
 | 4 | Arquitetura      | testes ArchUnit (rodam no passo 3)          | idem                                    |
 | 5 | Cobertura        | `./mvnw jacoco:report` → `target/site/jacoco/` | `./gradlew jacocoTestReport` → `build/reports/jacoco/` |
 
+- O `scripts/run-sensors.sh` executa esta tabela (só os sensores configurados) e gera a evidência para o PR.
+  Se você mudar a tabela, atualize o plano no script.
 - `./mvnw clean verify` / `./gradlew check` é o **sensor mínimo obrigatório**; os demais rodam se configurados.
 - Os guias de framework podem acrescentar sensores (ex.: build nativo no Quarkus/Micronaut) — nunca removem estes.
 - Formatação falhou? Rode `spotless:apply`/`spotlessApply` em **commit separado** (`style:`).

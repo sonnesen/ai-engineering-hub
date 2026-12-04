@@ -124,3 +124,28 @@ test_recusa_subdiretorio_do_workspace() {
   run "$CLEANUP" "$WS/c/sub" --yes
   assert_eq 1 "$status"; assert_exists "$WS/c/sub"
 }
+
+# --- Resultados do run-sensors.sh (workspace/.sensors/<workspace>) -------------
+test_remove_resultados_dos_sensores_do_workspace() {
+  setup_hub; new_worktree b1 wt; new_clone wt2
+  mkdir -p "$WS/.sensors/wt/_raiz/20260101-000000" "$WS/.sensors/wt2/_raiz/20260101-000000"
+  run "$CLEANUP" "$WS/wt" --yes
+  assert_eq 0 "$status"
+  assert_not_exists "$WS/.sensors/wt"
+  assert_exists "$WS/.sensors/wt2"   # outro workspace (mesmo prefixo) é preservado
+  run "$CLEANUP" "$WS/wt2" --yes
+  assert_eq 0 "$status"; assert_not_exists "$WS/.sensors/wt2"
+}
+
+test_recusa_mantem_resultados_dos_sensores() {
+  setup_hub; new_worktree b1 wt; echo x >> "$WS/wt/a"
+  mkdir -p "$WS/.sensors/wt/_raiz/20260101-000000"
+  run "$CLEANUP" "$WS/wt" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/.sensors/wt"
+}
+
+test_recusa_remover_a_pasta_de_resultados() {
+  setup_hub; mkdir -p "$WS/.sensors/wt"
+  run "$CLEANUP" "$WS/.sensors" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/.sensors/wt"
+}
