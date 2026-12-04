@@ -47,8 +47,18 @@ sem guia. Localize os arquivos de build nas subpastas, aplique as tabelas acima 
 **confirme com o usuário** quais módulos serão alterados e quais guias carregar antes de prosseguir.
 
 Monorepo com várias stacks → leia somente os guias das partes que vai alterar.
-Depois, leia o workflow da tarefa em `workflows/` (`refactor-legacy.md`, `repo-audit.md`,
-`dependency-upgrade.md`). Não carregue guias irrelevantes.
+Depois, leia **o** workflow da tarefa em `workflows/`:
+
+| Tarefa                                   | Workflow                          |
+|------------------------------------------|-----------------------------------|
+| Corrigir um defeito                      | `workflows/bugfix.md`             |
+| Implementar uma funcionalidade nova      | `workflows/feature.md`            |
+| Melhorar estrutura sem mudar comportamento | `workflows/refactor-legacy.md`  |
+| Atualizar dependências/framework         | `workflows/dependency-upgrade.md` |
+| Diagnosticar um repositório (só leitura) | `workflows/repo-audit.md`         |
+
+Tarefa que mistura tipos (ex.: corrigir um bug e refatorar) → um workflow por vez, em PRs separados
+quando possível. Não carregue guias irrelevantes.
 
 Se o repositório alvo tiver seu próprio `AGENTS.md`/`CLAUDE.md`/`CONTRIBUTING.md`, leia-o:
 regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guardrails da seção 4.
