@@ -6,7 +6,7 @@
 #   source scripts/lib/detect-stack.sh
 #   detect_stack <diretório>   # imprime as stacks separadas por espaço ou "desconhecida"
 #
-# Regras em AGENTS.md §2. Testes em tests/detect_stack.bats.
+# Regras em AGENTS.md §2. Testes em tests/detect_stack_test.sh.
 # =============================================================================
 
 # Procura um termo nos arquivos de build Java (todos os módulos + version catalog do Gradle).

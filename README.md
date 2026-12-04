@@ -32,7 +32,9 @@ ai-engineering-hub/
 │   ├── prepare-workspace.sh  # cria worktree/clone isolado
 │   ├── cleanup-workspace.sh  # remove o workspace com segurança
 │   ├── test.sh               # roda todas as verificações do Hub
-│   └── lib/detect-stack.sh   # detecção de stack (usada pelo prepare)
+│   └── lib/
+│       ├── detect-stack.sh   # detecção de stack (usada pelo prepare)
+│       └── require-git.sh    # exige git >= 2.31 (usada pelo prepare e pelo cleanup)
 ├── tests/                    # testes dos scripts, do hook e da documentação
 ├── stacks/                   # guias por linguagem/framework (padrões + sensores)
 │   ├── java-core.md          # base obrigatória para qualquer projeto Java
@@ -117,7 +119,8 @@ Limitações:
 
 ## Pré-requisitos
 
-- `git` ≥ 2.31 (suporte a `worktree` e `--path-format`)
+- `git` ≥ 2.31 (`rev-parse --path-format`, `switch`, `worktree`). O `prepare-workspace.sh` e o
+  `cleanup-workspace.sh` checam a versão antes de agir e param com uma mensagem clara se ela for antiga.
 - [GitHub CLI](https://cli.github.com/) autenticado: `gh auth login`
 - `python3` ≥ 3.9 (hook de guardrails do Claude Code)
 - Toolchains das stacks que for manipular (JDK, Python/uv, Node)
