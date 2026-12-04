@@ -12,9 +12,9 @@
 # Uso:
 #   scripts/prepare-workspace.sh <nome-do-repo> <nome-da-branch>
 #
-# Variáveis de ambiente (opcionais):
-#   LOCAL_REPOS_DIR  Pasta dos repositórios locais (padrão: /home/sonne/projects)
-#   GITHUB_OWNER     Dono/organização no GitHub    (padrão: sonnesen)
+# Variáveis de ambiente ou .env do Hub (opcionais; veja .env.example):
+#   LOCAL_REPOS_DIR  Pasta dos repositórios locais (padrão: pasta que contém o Hub)
+#   GITHUB_OWNER     Dono/organização no GitHub    (padrão: dono do remoto origin do Hub)
 #
 # Exemplo:
 #   scripts/prepare-workspace.sh bookstore refactor/order-service
@@ -41,9 +41,17 @@ if [[ -f "$HUB_ROOT/.env" ]]; then
   done < "$HUB_ROOT/.env"
 fi
 
-# Valores padrão
-LOCAL_REPOS_DIR="${LOCAL_REPOS_DIR:-/home/sonne/projects}"
-GITHUB_OWNER="${GITHUB_OWNER:-sonnesen}"
+# Valores padrão portáveis: a pasta que contém o Hub e o dono do remoto origin do Hub.
+default_github_owner() {
+  local url
+  url="$(git -C "$HUB_ROOT" remote get-url origin 2>/dev/null)" || return 0
+  if [[ "$url" =~ github\.com[:/]([^/]+)/ ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+  fi
+  return 0
+}
+LOCAL_REPOS_DIR="${LOCAL_REPOS_DIR:-$(dirname "$HUB_ROOT")}"
+GITHUB_OWNER="${GITHUB_OWNER:-$(default_github_owner)}"
 
 log()  { printf '\033[1;34m[prepare]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[prepare]\033[0m %s\n' "$*" >&2; }
@@ -57,7 +65,9 @@ Cria um workspace isolado em workspace/<repo>-<branch>.
 
 Variáveis de ambiente:
   LOCAL_REPOS_DIR  (atual: $LOCAL_REPOS_DIR)
-  GITHUB_OWNER     (atual: $GITHUB_OWNER)
+  GITHUB_OWNER     (atual: ${GITHUB_OWNER:-não definido})
+
+Também podem ser definidas no .env do Hub (veja .env.example).
 EOF
 }
 
@@ -136,6 +146,8 @@ prepare_clone() {
   log "Repositório não encontrado em $LOCAL_REPO."
   log "Modo: clone sob demanda de $GITHUB_OWNER/$REPO_NAME via GitHub CLI."
 
+  [[ -n "$GITHUB_OWNER" ]] \
+    || die "GITHUB_OWNER não definido e o remoto origin do Hub não é do GitHub. Defina-o no ambiente ou no .env (veja .env.example)."
   command -v gh >/dev/null 2>&1 || die "GitHub CLI (gh) não instalado."
   gh auth status >/dev/null 2>&1 || die "GitHub CLI não autenticado. Execute: gh auth login"
 
@@ -166,7 +178,7 @@ echo
 log "Workspace pronto."
 cat <<EOF
   Modo        : $MODE
-  Repositório : $GITHUB_OWNER/$REPO_NAME
+  Repositório : ${GITHUB_OWNER:-?}/$REPO_NAME
   Branch      : $BRANCH_NAME (base: $BASE_REF)
   Caminho     : $DEST
   Stack(s)    : $STACK

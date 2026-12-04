@@ -51,7 +51,8 @@ def load_local_repos_dir():
                 key, sep, val = line.partition("=")
                 if sep and key.strip() == "LOCAL_REPOS_DIR":
                     value = val.strip().strip('"')
-    return os.path.realpath(value or "/home/sonne/projects")
+    # Padrão: a pasta que contém o Hub (mesma regra do prepare-workspace.sh).
+    return os.path.realpath(value or os.path.dirname(HUB_ROOT))
 
 
 def is_inside(path, root):
