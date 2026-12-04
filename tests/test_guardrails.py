@@ -74,6 +74,58 @@ class GuardrailsTest(unittest.TestCase):
     def test_escrita_em_workspace_segue(self):
         self.assertEqual(self.write(self.hub / "workspace" / "r-x" / "A.java"), "segue")
 
+    # --- marcadores que desligam sensores (§4) -------------------------------
+    def edit(self, old, new, name="A.java"):
+        path = self.ws_feat / name
+        return self.decide("Edit", {"file_path": str(path), "old_string": old, "new_string": new})
+
+    def test_edicao_que_acrescenta_marcador_pede_confirmacao(self):
+        casos = [
+            ("@Test", "@Disabled(\"flaky\")\n@Test"), ("@Test", "@Ignore @Test"),
+            ("def test_a():", "@pytest.mark.skip\ndef test_a():"),
+            ("def test_a():", "@pytest.mark.xfail(reason='x')\ndef test_a():"),
+            ("x = f()", "x = f()  # type: ignore"), ("import os", "import os  # noqa: F401"),
+            ("it('a', () => {", "it.skip('a', () => {"), ("describe('a'", "describe.only('a'"),
+            ("it('a'", "xit('a'"), ("const x = y;", "// eslint-disable-next-line\nconst x = y;"),
+            ("const x = y;", "// @ts-ignore\nconst x = y;"), ("if (a) {", "/* istanbul ignore next */\nif (a) {"),
+            ("<properties>", "<properties><skipTests>true</skipTests>"),
+            ("test {", "test { ignoreFailures = true"),
+        ]
+        for old, new in casos:
+            with self.subTest(new=new):
+                self.assertEqual(self.edit(old, new), "ask")
+
+    def test_edicao_que_mantem_ou_remove_marcador_segue(self):
+        self.assertEqual(self.edit("@Disabled\n@Test void a() {}", "@Disabled\n@Test void b() {}"), "segue")
+        self.assertEqual(self.edit("@Disabled\n@Test", "@Test"), "segue")
+        self.assertEqual(self.edit("model.fit(x)", "model.fit(x, y)"), "segue")
+        self.assertEqual(self.edit("it('a'", "it('b'"), "segue")
+
+    def test_multiedit_com_marcador_pede_confirmacao(self):
+        decision = self.decide("MultiEdit", {"file_path": str(self.ws_feat / "a.py"), "edits": [
+            {"old_string": "a = 1", "new_string": "a = 2"},
+            {"old_string": "def test_x():", "new_string": "@unittest.skip('x')\ndef test_x():"}]})
+        self.assertEqual(decision, "ask")
+
+    def test_write_compara_com_o_arquivo_atual(self):
+        path = self.ws_feat / "a.ts"
+        path.write_text("// @ts-ignore\nconst a = 1;\n")
+        mesmo = self.decide("Write", {"file_path": str(path), "content": "// @ts-ignore\nconst a = 2;\n"})
+        novo = self.decide("Write", {"file_path": str(path),
+                                     "content": "// @ts-ignore\nconst a = 2;\n// @ts-ignore\nconst b = 3;\n"})
+        self.assertEqual((mesmo, novo), ("segue", "ask"))
+
+    def test_write_de_arquivo_novo_com_marcador_pede_confirmacao(self):
+        decision = self.decide("Write", {"file_path": str(self.ws_feat / "n.py"),
+                                         "content": "import x  # type: ignore\n"})
+        self.assertEqual(decision, "ask")
+
+    def test_marcador_no_proprio_hub_segue(self):
+        # Guias e testes do Hub citam os marcadores; a regra vale só para os repositórios alvo.
+        decision = self.decide("Edit", {"file_path": str(self.hub / "stacks" / "java.md"),
+                                        "old_string": "x", "new_string": "@Disabled"})
+        self.assertEqual(decision, "segue")
+
     def test_escrita_no_hub_em_branch_de_trabalho_segue(self):
         self.assertEqual(self.write(self.hub / "AGENTS.md"), "segue")
 
@@ -243,6 +295,38 @@ class GuardrailsTest(unittest.TestCase):
         self.assertEqual(self.bash("git switch -c feat/z && git add -A"), "segue")
         self.assertEqual(self.bash("git fetch origin && git rebase origin/main", cwd=self.ws_feat), "segue")
 
+    # --- escrita via Bash nos repositórios locais (§1) ----------------------
+    def test_escrita_via_bash_em_repo_local_e_negada(self):
+        local = self.projects / "outro-repo"
+        for command in (f"echo x > {local}/README.md", f"echo x >> {local}/a.txt",
+                        f"cat a 2>{local}/err.log", f"ls &> {local}/out",
+                        f"echo x | tee -a {local}/a.txt", f"sed -i 's/a/b/' {local}/a.txt",
+                        f"sed -i.bak -e 's/a/b/' {local}/a.txt", f"sed --in-place s/a/b/ {local}/a.txt",
+                        f"perl -pi -e 's/a/b/' {local}/a.txt", f"rm -rf {local}/target",
+                        f"rm -f {local}/a.txt", f"mv {local}/a.txt /tmp/a.txt", f"cp /tmp/a.txt {local}/",
+                        f"cp -t {local} /tmp/a.txt", f"touch {local}/novo", f"mkdir -p {local}/x/y",
+                        f"chmod +x {local}/run.sh", f"ln -s /tmp/a {local}/link",
+                        f"dd if=/dev/zero of={local}/z bs=1 count=1", f"sudo rm {local}/a",
+                        f"find . -name '*.class' | xargs -0 -I {{}} rm {local}/{{}}",
+                        f"cd {local} && echo x > a.txt", f"rm {self.projects}/novo-repo"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "deny")
+
+    def test_escrita_via_bash_com_cwd_no_repo_local_e_negada(self):
+        self.assertEqual(self.bash("rm -rf target", cwd=self.projects / "outro-repo"), "deny")
+
+    def test_escrita_via_bash_fora_dos_repos_locais_segue(self):
+        local = self.projects / "outro-repo"
+        for command in (f"cat {local}/a.txt > /tmp/claude-1/copia.txt", f"cp {local}/a.txt /tmp/a.txt",
+                        f"grep x {local}/a.txt 2>/dev/null", "ls 2>&1 | tee /tmp/log.txt",
+                        f"sed 's/a/b/' {local}/a.txt", f"sed -n 1,5p {local}/a.txt",
+                        f"echo x > {self.hub / 'workspace' / 'repo-feat' / 'a.txt'}",
+                        f"rm -rf {self.hub / 'workspace' / 'repo-feat' / 'target'}",
+                        "echo x > notas.md", f"diff {local}/a {local}/b",
+                        f"echo 'rm -rf {local}'", "echo 'a > b'"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "segue")
+
     # --- ações irreversíveis ----------------------------------------------
     def test_gh_pr_merge_pede_confirmacao(self):
         self.assertEqual(self.bash("gh pr merge 12 --squash --delete-branch"), "ask")
@@ -292,6 +376,25 @@ class GuardrailsTest(unittest.TestCase):
 
     def test_grep_x_test_segue(self):
         self.assertEqual(self.bash("grep -x test arquivo.txt"), "segue")
+
+    def test_test_runners_que_pulam_testes_pedem_confirmacao(self):
+        for command in ("pytest --deselect tests/test_a.py::test_x", "uv run pytest --ignore=tests/e2e",
+                        "python -m pytest --ignore-glob='*slow*'", "npm test -- --passWithNoTests",
+                        "npx jest --testPathIgnorePatterns=e2e", "npx vitest run --passWithNoTests"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "ask")
+
+    def test_test_runners_normais_seguem(self):
+        for command in ("pytest -q tests/test_a.py", "uv run pytest -k parse", "npm test",
+                        "npx vitest run src/a.test.ts", "ls --ignore=x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "segue")
+
+    def test_no_verify_pede_confirmacao(self):
+        for command in ("git commit --no-verify -m x", "git commit -n -m x",
+                        "git push --no-verify -u origin feat/x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=self.ws_feat), "ask")
 
     def test_deny_prevalece_sobre_ask(self):
         self.assertEqual(self.bash("./mvnw install -DskipTests && git push --force"), "deny")

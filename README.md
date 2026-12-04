@@ -100,11 +100,13 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | Situação | Decisão | Regra |
 |---|---|---|
 | Escrita em `workspace/` | permitida | §1 |
+| Escrita em `workspace/` que **acrescenta** marcador que desliga sensor (`@Disabled`, `@Ignore`, `@pytest.mark.skip`/`xfail`, `# type: ignore`, `# noqa`, `it.skip`/`.only`, `xit`, `eslint-disable`, `@ts-ignore`, `istanbul ignore`, `NOSONAR`, `<skipTests>true`, `ignoreFailures = true`...) | pede confirmação | §4 |
 | Escrita em arquivo do Hub com o Hub numa branch protegida | **negada** | §6 |
 | Escrita em outro repositório de `$LOCAL_REPOS_DIR` | **negada** | §1 |
 | Escrita em `~/.claude/` ou no scratchpad `/tmp/claude-*` | permitida | — |
 | Escrita em qualquer outro caminho | pede confirmação | §1 |
 | `git` que altera um repositório de `$LOCAL_REPOS_DIR` fora do Hub (via `-C`, `cd` ou pasta atual) | **negada** | §1 |
+| Escrita via Bash nesses repositórios (`>`, `>>`, `tee`, `rm`, `mv`, `cp`, `ln`, `touch`, `mkdir`, `chmod`, `sed -i`, `perl -i`, `dd of=`) | **negada** | §1 |
 | `git` só de leitura nesses repositórios (`status`, `log`, `diff`, `show`, `branch -a`, `remote -v`, `worktree list`...) | permitida | §1 |
 | `git push --force`, `-f`, refspec `+branch` ou `--mirror` (`--force-with-lease` é permitido) | **negada** | §4 |
 | `git push` para branch protegida (explícito, `HEAD`/`@` ou sem refspec a partir dela) | **negada** | §4 |
@@ -112,15 +114,19 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | `git commit` em branch protegida | **negada** | §4/§6 |
 | Apagar branch remota (`git push --delete`, `-d` ou `:branch`) | pede confirmação | §4 |
 | `gh pr merge`, `gh release create/delete`, `gh repo delete/archive` | pede confirmação | §4 |
-| Pular testes: `-DskipTests`, `-Dmaven.test.skip`, `-DskipITs`, `gradle -x test/check` | pede confirmação | §4 |
+| Pular testes: `-DskipTests`, `-Dmaven.test.skip`, `-DskipITs`, `gradle -x test/check`, `pytest --deselect`/`--ignore`, `--passWithNoTests`, `--testPathIgnorePatterns` | pede confirmação | §4 |
+| Pular hooks do repositório: `git commit`/`push --no-verify` (ou `commit -n`) | pede confirmação | §4 |
 
 **Branch protegida** = `main`, `master` e a branch padrão do remoto (para onde `origin/HEAD` aponta, ex.: `develop`).
 
 Quando uma ação é negada e também pede confirmação no mesmo comando, a negação prevalece.
 
 Limitações:
-- Escritas feitas por comandos Bash (`sed -i`, `>`, `tee`) não são verificadas pelo hook.
-- Testes desligados no próprio `pom.xml`/`build.gradle` só aparecem na revisão do diff ou no CI.
+- A escrita via Bash é detectada por heurística, nos comandos listados acima. Scripts, interpretadores
+  (`python -c`, `node -e`) e `find -delete` não são verificados.
+- Os marcadores são procurados só nos repositórios alvo (`workspace/`), e só em texto novo: mover ou remover
+  um marcador que já existia não pede confirmação. Formas não listadas (ex.: `enabled = false` numa task do
+  Gradle, `exclude` no Surefire) só aparecem na revisão do diff ou no CI.
 - Vale só para o Claude Code aberto na raiz do Hub; outros agentes seguem apenas o `AGENTS.md`.
 - Se o hook falhar (ex.: sem `python3`), a ferramenta segue sem verificação: requer `python3` ≥ 3.9.
 - Novas configurações em `.claude/` passam a valer ao reiniciar a sessão ou abrir `/hooks`.

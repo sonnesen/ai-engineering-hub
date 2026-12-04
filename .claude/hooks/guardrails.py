@@ -7,7 +7,8 @@ Sem regra aplicável, não imprime nada e a ferramenta segue o fluxo normal.
 
 Regras:
   Escrita de arquivos (Edit/Write/MultiEdit/NotebookEdit) — AGENTS.md §1 e §6
-    - dentro de workspace/                       -> segue
+    - dentro de workspace/                       -> segue; pede confirmação se acrescentar
+      marcadores que desligam sensores (@Disabled, it.skip, # type: ignore, eslint-disable...)
     - dentro do Hub, fora de workspace/          -> nega se o Hub estiver na branch protegida
     - outro repositório de $LOCAL_REPOS_DIR      -> nega
     - ~/.claude/ e scratchpad /tmp/claude-*      -> segue
@@ -21,10 +22,14 @@ Regras:
     - gh pr merge, gh release create/delete,
       gh repo delete/archive                     -> pede confirmação
     - git que altera repositório de $LOCAL_REPOS_DIR (fora do Hub) -> nega (leitura segue)
+    - escrita via Bash em $LOCAL_REPOS_DIR (fora do Hub) -> nega
+      (heurística: >, >>, tee, rm, mv, cp, ln, touch, mkdir, chmod, sed -i, perl -i, dd of=)
   Branch protegida = main, master e a branch padrão do remoto (<remote>/HEAD, ex.: develop).
-    - comandos que pulam testes                  -> pede confirmação
+    - comandos que pulam testes (-DskipTests, gradle -x test, pytest --deselect/--ignore,
+      --passWithNoTests, --testPathIgnorePatterns) e git commit/push --no-verify -> pede confirmação
 
-Limitação: escrita feita por comandos Bash (sed -i, >, tee...) não é coberta.
+Limitação: a escrita via Bash é detectada por heurística; scripts, interpretadores
+(python -c, node -e) e find -delete não são cobertos.
 """
 import json
 import os
@@ -146,6 +151,7 @@ def check_file_write(tool_input, cwd):
     path = os.path.realpath(os.path.join(cwd, os.path.expanduser(raw)))
 
     if is_inside(path, WORKSPACE):
+        check_sensor_markers(tool_input, path)
         return
     if is_inside(path, HUB_ROOT):
         branch = current_branch(HUB_ROOT)
@@ -166,6 +172,64 @@ def check_file_write(tool_input, cwd):
                f"são alterados dentro de workspace/ (scripts/prepare-workspace.sh <repo> <branch>).")
         return
     decide("ask", f"Escrita fora do Hub e de workspace/: {path}. Confirme se é intencional.")
+
+
+# Marcadores que desligam testes, lint, tipos ou cobertura (AGENTS.md §4).
+SENSOR_MARKERS = re.compile(r"""
+    @Disabled\w*  |  @Ignore\b  |  @SuppressFBWarnings\b                          # Java
+  | @pytest\.mark\.(?:skip|skipif|xfail)\b  |  @unittest\.skip\w*            # Python
+  | \bpytest\.skip\(  |  \.skipTest\(
+  | \#\s*type:\s*ignore  |  \#\s*noqa\b  |  \#\s*pragma:\s*no\s*cover
+  | \#\s*pylint:\s*disable  |  \#\s*mypy:\s*ignore-errors
+  | \b(?:it|test|describe|context|suite)\.(?:skip|only)\b                         # JS/TS
+  | \bx(?:it|test|describe)\(  |  \bfdescribe\(
+  | eslint-disable  |  @ts-(?:ignore|nocheck|expect-error)\b
+  | \b(?:istanbul|c8|v8)\s+ignore\b  |  biome-ignore
+  | NOSONAR  |  CHECKSTYLE:\s*OFF  |  //\s*NOPMD  |  spotless:off                 # ferramentas
+  | <skipTests>\s*true  |  <maven\.test\.skip>\s*true  |  <skipITs>\s*true       # build
+  | <testFailureIgnore>\s*true  |  \bignoreFailures\s*=\s*true
+""", re.VERBOSE)
+MAX_EXISTING_FILE = 2 * 1024 * 1024  # bytes lidos do arquivo atual num Write
+
+
+def sensor_markers(text):
+    counts = {}
+    for match in SENSOR_MARKERS.finditer(text or ""):
+        key = re.sub(r"\s+", " ", match.group(0))
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def edit_texts(tool_input, path):
+    """(texto antes, texto depois) do trecho que a ferramenta altera."""
+    if "edits" in tool_input:  # MultiEdit
+        edits = tool_input.get("edits") or []
+        return ("\n".join(e.get("old_string", "") for e in edits),
+                "\n".join(e.get("new_string", "") for e in edits))
+    if "content" in tool_input:  # Write: compara com o arquivo atual
+        old = ""
+        try:
+            if os.path.getsize(path) <= MAX_EXISTING_FILE:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    old = fh.read()
+        except OSError:
+            pass
+        return old, tool_input.get("content")
+    if "new_source" in tool_input:  # NotebookEdit: o conteúdo anterior da célula não vem no evento
+        return "", tool_input.get("new_source")
+    return tool_input.get("old_string"), tool_input.get("new_string")
+
+
+def check_sensor_markers(tool_input, path):
+    """Pede confirmação se a edição acrescenta marcadores que desligam sensores."""
+    old, new = edit_texts(tool_input, path)
+    before = sensor_markers(old)
+    added = [m for m, n in sensor_markers(new).items() if n > before.get(m, 0)]
+    if added:
+        decide("ask",
+               f"AGENTS.md §4: a edição de {path} acrescenta {', '.join(repr(m) for m in added)}, que desliga "
+               f"teste, lint, tipos ou cobertura. Isso não pode ser usado para fazer um sensor passar; "
+               f"confirme se é legítimo e justifique no PR.")
 
 
 # --- Bash --------------------------------------------------------------------
@@ -305,6 +369,116 @@ def check_local_repo_git(sub, args, directory):
                f"nos repositórios locais só comandos de leitura (status, log, diff...) são permitidos.")
 
 
+# --- Escrita via Bash (heurística) -------------------------------------------
+REDIRECT = re.compile(r"^(?:\d*|&)>>?(.*)$")  # >x, >>x, 2>x, &>x (o alvo pode vir no token seguinte)
+COMMAND_WRAPPERS = {"sudo", "command", "nohup", "time", "xargs", "env", "nice"}
+WRITES_ALL_ARGS = {"rm", "rmdir", "unlink", "touch", "truncate", "mkdir", "shred", "mv", "tee"}
+WRITES_LAST_ARG = {"cp", "ln", "install", "rsync", "scp"}
+WRITES_AFTER_FIRST_ARG = {"chmod", "chown", "chgrp"}  # o primeiro posicional é o modo/dono
+IN_PLACE_EDITORS = {"sed", "perl"}
+# Opções que consomem o próximo token, por comando (para não confundir o valor com um arquivo).
+OPTIONS_WITH_VALUE = {
+    "sed": {"-e", "-f", "--expression", "--file", "-l"},
+    "perl": {"-e", "-E", "-I", "-M"},
+    "cp": {"-t", "--target-directory", "-S", "--suffix"},
+    "mv": {"-t", "--target-directory", "-S", "--suffix"},
+    "ln": {"-t", "--target-directory", "-S", "--suffix"},
+    "install": {"-t", "--target-directory", "-S", "--suffix", "-m", "--mode", "-o", "--owner", "-g", "--group"},
+    "truncate": {"-s", "--size", "-r", "--reference"},
+    "mkdir": {"-m", "--mode"},
+    "rsync": {"-e", "--rsh", "--exclude", "--include", "--filter", "-f"},
+    "xargs": {"-I", "-n", "-d", "-L", "-P", "-s", "-E", "-a", "--arg-file", "--delimiter",
+              "--max-args", "--max-procs", "--replace"},
+    "sudo": {"-u", "--user", "-g", "--group"},
+    "env": {"-u", "--unset", "-C", "--chdir"},
+    "nice": {"-n", "--adjustment"},
+}
+
+
+def positional_args(args, value_options=frozenset()):
+    out, skip, only_positional = [], False, False
+    for arg in args:
+        if skip:
+            skip = False
+        elif only_positional:
+            out.append(arg)
+        elif arg == "--":
+            only_positional = True
+        elif arg.startswith("-") and arg != "-":
+            skip = arg in value_options
+        else:
+            out.append(arg)
+    return out
+
+
+def strip_wrappers(tokens):
+    """sudo rm x, xargs -0 rm, env A=1 tee x -> o comando real e seus argumentos."""
+    tokens = strip_env_assignments(tokens)
+    while tokens and os.path.basename(tokens[0]) in COMMAND_WRAPPERS:
+        value_options = OPTIONS_WITH_VALUE.get(os.path.basename(tokens[0]), set())
+        tokens = tokens[1:]
+        while tokens and tokens[0].startswith("-"):
+            tokens = tokens[2:] if tokens[0] in value_options else tokens[1:]
+        tokens = strip_env_assignments(tokens)
+    return tokens
+
+
+def bash_write_targets(tokens):
+    """Caminhos que um comando simples provavelmente cria, altera, move ou apaga.
+
+    Heurística: cobre redirecionamentos (>, >>, 2>, &>), tee, rm/mv/cp/ln/touch/mkdir/chmod...,
+    `sed -i`/`perl -i` e `dd of=`. Não cobre scripts, interpretadores (`python -c`) nem `find -delete`.
+    """
+    targets, words, i = [], [], 0
+    while i < len(tokens):
+        match = REDIRECT.match(tokens[i])
+        if match:
+            target = match.group(1)
+            if not target and i + 1 < len(tokens):
+                i += 1
+                target = tokens[i]
+            if target and not target.startswith("&"):  # 2>&1 não é arquivo
+                targets.append(target)
+        else:
+            words.append(tokens[i])
+        i += 1
+
+    words = strip_wrappers(words)
+    if not words:
+        return targets
+    cmd, args = os.path.basename(words[0]), words[1:]
+    files = positional_args(args, OPTIONS_WITH_VALUE.get(cmd, set()))
+    if cmd in WRITES_ALL_ARGS:
+        targets += files
+    elif cmd in WRITES_LAST_ARG:
+        targets += files[-1:]
+        for j, arg in enumerate(args):
+            if arg in ("-t", "--target-directory") and j + 1 < len(args):
+                targets.append(args[j + 1])
+            elif arg.startswith("--target-directory="):
+                targets.append(arg.split("=", 1)[1])
+    elif cmd in WRITES_AFTER_FIRST_ARG:
+        targets += files[1:]
+    elif cmd in IN_PLACE_EDITORS:
+        in_place = any(a.startswith("--in-place") or re.match(r"^-[a-zA-Z]*i", a) for a in args)
+        has_script_option = any(a in ("-e", "-f", "--expression", "--file") or a.startswith("--expression=")
+                                for a in args)
+        if in_place:
+            targets += files if has_script_option else files[1:]  # sem -e/-f, o 1º é o script
+    elif cmd == "dd":
+        targets += [a[3:] for a in args if a.startswith("of=")]
+    return targets
+
+
+def check_bash_writes(tokens, directory):
+    for target in bash_write_targets(tokens):
+        path = os.path.realpath(os.path.join(directory, os.path.expandvars(os.path.expanduser(target))))
+        if is_local_repo(path):
+            decide("deny",
+                   f"AGENTS.md §1: o comando escreveria em {path}, que fica em $LOCAL_REPOS_DIR. Repositórios "
+                   f"alvo só são alterados dentro de workspace/ (scripts/prepare-workspace.sh <repo> <branch>).")
+
+
 # gh <grupo> <ação> irreversíveis ou externos (AGENTS.md §4: exigem confirmação do usuário).
 GH_IRREVERSIBLE = {
     ("pr", "merge"): "merge de PR",
@@ -340,6 +514,20 @@ def gradle_skipped_task(tokens):
     return None
 
 
+PYTEST_SKIP_OPTIONS = ("--deselect", "--ignore", "--ignore-glob")
+JS_SKIP_OPTIONS = ("--passWithNoTests", "--testPathIgnorePatterns", "--testPathIgnorePattern")
+
+
+def skipped_by_test_runner(tokens):
+    """pytest --deselect/--ignore e jest/vitest --passWithNoTests/--testPathIgnorePatterns."""
+    is_pytest = any(os.path.basename(t) in ("pytest", "py.test") for t in tokens)
+    for tok in tokens:
+        option = tok.split("=", 1)[0]
+        if (is_pytest and option in PYTEST_SKIP_OPTIONS) or option in JS_SKIP_OPTIONS:
+            return tok
+    return None
+
+
 def ask_skip_tests(found):
     decide("ask",
            f"AGENTS.md §4: o comando pula testes ('{found}'). Isso não pode ser usado para fazer "
@@ -354,7 +542,8 @@ def check_bash(tool_input, cwd):
             directory = os.path.join(directory, os.path.expanduser(tokens[1]))
             continue
         check_gh(tokens)
-        skipped = gradle_skipped_task(tokens)
+        check_bash_writes(tokens, directory)
+        skipped = gradle_skipped_task(tokens) or skipped_by_test_runner(tokens)
         if skipped:
             ask_skip_tests(skipped)
         parsed = parse_git(tokens, directory)
@@ -362,6 +551,10 @@ def check_bash(tool_input, cwd):
             continue
         sub, args, directory = parsed
         check_local_repo_git(sub, args, directory)
+        if sub in ("commit", "push") and ("--no-verify" in args or (sub == "commit" and "-n" in args)):
+            decide("ask",
+                   f"AGENTS.md §4: git {sub} --no-verify pula os hooks do repositório (pre-commit/pre-push), "
+                   f"que podem ser sensores. Confirme se é legítimo.")
         if sub == "push":
             check_git_push(args, directory)
         elif sub == "commit":
