@@ -47,6 +47,8 @@ Carregue este guia quando o repositório tiver `tsconfig*.json` na raiz ou a dep
 | 4 | Testes      | `npx vitest run` ou `npx jest` (ou `npm test`)          |
 | 5 | Build       | `npm run build` (se existir)                            |
 
+- O `scripts/run-sensors.sh` executa esta tabela (só os sensores configurados) e gera a evidência para o PR.
+  Se você mudar a tabela, atualize o plano no script.
 - Use `npx vitest run` (não o modo watch).
 - Falha de formatação → `prettier --write` em commit separado (`style:`).
 - Sensor ausente: não introduza configuração nova no mesmo PR sem pedido; registre como recomendação.

@@ -47,10 +47,12 @@ dados externos usados sem validação · mistura de `require` e `import` no mesm
 |---|-------------|---------------------------------------------------------|
 | 1 | Lint        | `npx eslint .` (ou `npm run lint`)                      |
 | 2 | Formatação  | `npx prettier --check .` (se Prettier configurado)      |
-| 3 | Tipos       | `npx tsc --noEmit -p jsconfig.json` **só** se o projeto já usa `checkJs`/`@ts-check` |
+| 3 | Tipos       | `npm run typecheck`, se existir; senão `npx tsc --noEmit -p jsconfig.json` **só** se o projeto já usa `checkJs` |
 | 4 | Testes      | `npx vitest run`, `npx jest`, `node --test` (ou `npm test`) |
 | 5 | Build       | `npm run build` (se existir)                            |
 
+- O `scripts/run-sensors.sh` executa esta tabela (só os sensores configurados) e gera a evidência para o PR.
+  Se você mudar a tabela, atualize o plano no script.
 - Sem ESLint e sem testes, o mínimo é `npm test` (se existir) e `npm run build` (se existir); registre a
   ausência dos demais sensores como recomendação.
 - Use `npx vitest run` (não o modo watch).

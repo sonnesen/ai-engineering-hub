@@ -31,6 +31,7 @@ ai-engineering-hub/
 ├── scripts/
 │   ├── prepare-workspace.sh  # cria worktree/clone isolado
 │   ├── cleanup-workspace.sh  # remove o workspace com segurança
+│   ├── run-sensors.sh        # roda os sensores da stack e resume para o PR
 │   ├── test.sh               # roda todas as verificações do Hub
 │   └── lib/
 │       ├── detect-stack.sh   # detecção de stack (usada pelo prepare)
@@ -207,6 +208,11 @@ scripts/cleanup-workspace.sh workspace/bookstore-refactor-order-service --yes
 
 # Descarta de propósito trabalho pendente (alterações, commits não enviados, stash)
 scripts/cleanup-workspace.sh bookstore refactor/order-service --force
+
+# Roda os sensores da stack (baseline) e, depois das mudanças, compara com ela
+scripts/run-sensors.sh workspace/bookstore-refactor-order-service
+scripts/run-sensors.sh workspace/bookstore-refactor-order-service --baseline workspace/.sensors/<...>
+scripts/run-sensors.sh workspace/<monorepo>-<branch>/<módulo> --dry-run   # só mostra o plano
 ```
 
 - Branches com `/` viram `-` no nome da pasta: `workspace/bookstore-refactor-order-service`.
@@ -263,6 +269,37 @@ Abra o agente (ex.: `claude`) **na raiz deste Hub** e peça:
 O agente deve: rodar `prepare-workspace.sh` → detectar a stack → ler o guia de `stacks/` e o workflow →
 executar o ciclo → abrir PR com `gh pr create` → rodar `cleanup-workspace.sh`.
 
+### Sensores (`scripts/run-sensors.sh`)
+
+Implementa as tabelas "Sensores" dos guias em `stacks/`: detecta a stack, monta o plano e roda **na ordem dos
+guias só os sensores que o projeto já configurou**. Os demais aparecem como "não configurado", para o PR
+registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
+
+| Stack | Plano |
+|---|---|
+| Java | Spotless, Checkstyle (se no build) → `clean verify` / `check` (mínimo) → JaCoCo (se no build). Wrapper (`./mvnw`, `./gradlew`) quando houver. |
+| Python | `ruff check`, `ruff format --check` (ou `black --check`), `mypy`, `pytest` (com `--cov` se houver `pytest-cov`); via `uv run`/`poetry run` se houver lockfile |
+| TypeScript/JavaScript | tipos (`typecheck` ou `tsc --noEmit`; em JS só com `checkJs` ou script `typecheck`), lint, Prettier (`format:check` ou `prettier --check`), testes (`test`, `vitest run`, `jest`), `build`; pelo gerenciador do lockfile (npm, pnpm, yarn, bun) |
+
+```
+| Sensor | Comando | Baseline | Resultado |
+|---|---|---|---|
+| Formatação | — | não configurado (sem Spotless no build) | não configurado (sem Spotless no build) |
+| Build + testes | `./mvnw -B clean verify` | verde: 36 passando | verde: 38 passando |
+```
+
+- A tabela sai no formato da seção "Evidência dos sensores" do `templates/pr-body.md`. Com `--baseline <execução>`,
+  ganha as colunas Baseline e Resultado. Sem `--baseline`, mostra Resultado e Tempo.
+- Resultados por sensor: `verde`, `vermelho (saída N)`, `indisponível (comando não encontrado)`, `tempo esgotado`
+  (`--timeout`, padrão 30 min) ou `não configurado (...)`. Nos testes, conta passando/falhando/pulados a partir da
+  saída do Maven (Surefire/Failsafe), pytest, jest, vitest e `node --test`. Gradle não imprime contagem.
+- Logs e resultados ficam em `workspace/.sensors/<workspace>/<módulo>/<data-hora>/`, fora do repositório alvo;
+  o `cleanup-workspace.sh` os remove junto com o workspace.
+- Saída `0` só se algum sensor rodou e todos ficaram verdes; `1` se algum falhou ou se nenhum está configurado;
+  `2` em erro de uso, stack sem guia ou monorepo sem módulo (ele pede o caminho do módulo).
+- Não instala dependências (avisa se faltar `node_modules/`), não roda builds nativos (só se pedidos ou no CI, ver
+  guias de framework) e roda com `CI=true` (evita modo *watch*). Só aceita pastas dentro de `workspace/`.
+
 ## Testes e CI
 
 `scripts/test.sh` roda todas as verificações do Hub — as mesmas que o CI (`.github/workflows/ci.yml`) roda em
@@ -271,7 +308,7 @@ cada PR e em cada push na `master`:
 | Verificação | O que cobre |
 |---|---|
 | `shellcheck` | scripts e testes de shell (obrigatório no CI; local, roda se instalado) |
-| `tests/run.sh` | detecção de stack, `cleanup-workspace.sh` e validações do `prepare-workspace.sh` |
+| `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh` e `run-sensors.sh` (com ferramentas falsas) |
 | `tests/test_guardrails.py` | decisões do hook de guardrails (permitida, negada, pede confirmação) |
 | `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink |
 
@@ -281,8 +318,11 @@ Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo ap
 
 ## Estendendo o Hub
 
-- **Nova stack:** crie `stacks/<stack>.md` (descoberta, padrões, antipadrões, sensores) e adicione o sinal de detecção
-  em `AGENTS.md` §2 e em `detect_stack()` de `scripts/lib/detect-stack.sh`.
+- **Nova stack:** crie `stacks/<stack>.md` (descoberta, padrões, antipadrões, sensores), adicione o sinal de detecção
+  em `AGENTS.md` §2 e em `detect_stack()` de `scripts/lib/detect-stack.sh`, e o plano de sensores em
+  `scripts/run-sensors.sh` (o `tests/check-docs.sh` confere).
+- **Sensor novo ou alterado num guia:** atualize o plano correspondente em `scripts/run-sensors.sh` e
+  `tests/run_sensors_test.sh`.
 - **Novo framework Java:** crie `stacks/java-<framework>.md` com `java-core.md` como pré-requisito, adicione a linha
   na tabela Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/lib/detect-stack.sh`.
 - **Nova regra de detecção:** ajuste `scripts/lib/detect-stack.sh` e adicione o caso em `tests/detect_stack_test.sh`.

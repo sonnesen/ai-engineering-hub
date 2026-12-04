@@ -70,14 +70,16 @@ regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guar
 ## 3. Ciclo obrigatório de execução
 
 1. **Descoberta** — entenda estrutura, build, testes existentes e convenções. Rode os sensores
-   uma vez para obter a *baseline*. Se a baseline já estiver vermelha, **pare e reporte** antes de mudar algo.
+   uma vez para obter a *baseline* (`scripts/run-sensors.sh <workspace>`; em monorepo, por módulo).
+   Se a baseline já estiver vermelha, **pare e reporte** antes de mudar algo.
 2. **Rede de segurança** — antes de alterar comportamento ou refatorar, garanta testes que cubram
    o código afetado. Sem cobertura? Escreva **testes de caracterização** que fixem o comportamento
    atual (mesmo que pareça errado) e faça commit deles separadamente.
 3. **Implementação atômica** — mudanças pequenas, uma intenção por commit. Não misture
    refatoração, correção e formatação no mesmo commit.
 4. **Validação determinística** — execute os sensores do guia da stack (build, testes, lint,
-   formatação, tipos, arquitetura, cobertura). Só avance com tudo verde.
+   formatação, tipos, arquitetura, cobertura) com `scripts/run-sensors.sh <workspace> --baseline <execução>`
+   e, se o guia pedir, os sensores extras que o script não roda (ex.: build nativo). Só avance com tudo verde.
 5. **Entrega** — commits semânticos (Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`,
    `chore:`, `build:`, `docs:`), então:
    ```bash
@@ -87,7 +89,8 @@ regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guar
    PR
    ```
    Siga `templates/pr-body.md` (o modelo de PR do repositório alvo, se existir, prevalece). O corpo
-   deve listar os sensores executados e seus resultados, inclusive falhas e sensores não executados.
+   deve listar os sensores executados e seus resultados, inclusive falhas e sensores não executados
+   (a tabela do `run-sensors.sh` já sai nesse formato).
 
 ## 4. Guardrails
 
@@ -114,12 +117,12 @@ pare e reporte ao usuário.
 ```
 .claude/    settings.json + hooks/guardrails.py (guardrails impostos ao Claude Code)
 .github/    workflows/ci.yml (roda scripts/test.sh em cada PR)
-scripts/    prepare-workspace.sh, cleanup-workspace.sh, test.sh, lib/ (detect-stack.sh, require-git.sh)
+scripts/    prepare-workspace.sh, cleanup-workspace.sh, run-sensors.sh, test.sh, lib/ (detect-stack.sh, require-git.sh)
 stacks/     guias por linguagem/framework (padrões + sensores); Java = java-core + framework
 workflows/  procedimentos por tipo de tarefa
 templates/  modelos de saída (pr-body.md: corpo dos PRs nos repositórios alvo)
 tests/      testes dos scripts, do hook e da coerência da documentação
-workspace/  worktrees/clones temporários (ignorado pelo git)
+workspace/  worktrees/clones temporários e .sensors/ (resultados do run-sensors.sh); ignorado pelo git
 ```
 
 ## 6. Manutenção do próprio Hub

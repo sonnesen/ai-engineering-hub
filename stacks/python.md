@@ -49,6 +49,8 @@ Argumentos default mutáveis (`def f(x=[])`) · `except:` genérico · ausência
 | 4 | Testes        | `pytest`                       |
 | 5 | Cobertura     | `pytest --cov --cov-report=term-missing` (se `pytest-cov` disponível) |
 
+- O `scripts/run-sensors.sh` executa esta tabela (só os sensores configurados) e gera a evidência para o PR.
+  Se você mudar a tabela, atualize o plano no script.
 - Execute via gerenciador (`uv run ruff check .`, `poetry run pytest`...).
 - Formatação falhou? `ruff format .` em commit separado (`style:`). Correções automáticas
   de lint (`ruff check --fix`) também em commit separado e revisadas.
