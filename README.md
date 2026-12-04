@@ -285,8 +285,15 @@ Abra o agente (ex.: `claude`) **na raiz deste Hub** e peça:
 > No repositório `alura-rh`, substitua injeção por campo por injeção via construtor em todo o projeto,
 > seguindo `workflows/refactor-legacy.md`. Branch `refactor/constructor-injection`.
 
+**Revisão dos workspaces**
+> Liste os workspaces abertos e remova os que já tiveram o PR mergeado.
+
+**Priorização**
+> Gere o inventário dos meus repositórios e sugira os três primeiros para auditoria.
+
 O agente deve: rodar `prepare-workspace.sh` → detectar a stack → ler o guia de `stacks/` e o workflow →
-executar o ciclo → abrir PR com `gh pr create` → rodar `cleanup-workspace.sh`.
+registrar a baseline com `run-sensors.sh` → executar o ciclo → validar com `run-sensors.sh --baseline` →
+abrir PR com `gh pr create` (tabela dos sensores no corpo) → rodar `cleanup-workspace.sh`.
 
 ### Sensores (`scripts/run-sensors.sh`)
 

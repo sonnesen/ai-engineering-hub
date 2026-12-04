@@ -26,6 +26,9 @@ Use este modelo no `gh pr create` dos repositórios alvo (AGENTS.md §3). Como p
 <Seção específica do workflow (abaixo).>
 
 ## Evidência dos sensores
+<Cole a tabela de `scripts/run-sensors.sh workspace/<repo>-<branch> --baseline <pasta da baseline>`; ela já
+sai neste formato, com os sensores não configurados. Acrescente linhas para sensores rodados à parte (ex.: build nativo).>
+
 | Sensor | Comando | Baseline | Resultado |
 |---|---|---|---|
 | Build | `<comando>` | <verde / vermelho> | <verde> |

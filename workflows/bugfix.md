@@ -12,7 +12,7 @@ que falhava antes e passa depois. Nada de refatoração "de carona".
 
 ## Passo 1 — Baseline
 
-1. Rode os sensores da stack e registre o resultado.
+1. Rode os sensores da stack: `scripts/run-sensors.sh workspace/<repo>-<branch>` (em monorepo, por módulo) e guarde a pasta de resultados que ele imprime: é a baseline.
 2. Baseline vermelha **por outro motivo** que não o bug → **pare e reporte**; não corrija sobre build quebrado.
 
 ## Passo 2 — Reprodução
@@ -48,7 +48,7 @@ Regras:
 
 ## Passo 5 — Validação final
 
-1. Rode **todos** os sensores da stack.
+1. Rode **todos** os sensores da stack: `scripts/run-sensors.sh workspace/<repo>-<branch> --baseline <pasta da baseline>`; a tabela mostra baseline × resultado.
 2. Cobertura das classes alteradas ≥ baseline.
 3. Revise o diff completo (`git diff origin/HEAD...`) procurando mudanças não relacionadas ao bug.
 
@@ -58,7 +58,7 @@ Regras:
 - Bug: esperado × observado e como reproduzir (link da issue, se houver; `Closes #N`).
 - Causa raiz e a correção aplicada.
 - Teste que reproduz o bug: nome e evidência de que falhava antes e passa depois.
-- Evidência dos sensores.
+- Evidência dos sensores: a tabela do `run-sensors.sh --baseline`.
 - Riscos e outros pontos com o mesmo padrão (corrigidos ou só listados).
 
 ## Critérios de parada
