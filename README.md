@@ -33,8 +33,11 @@ ai-engineering-hub/
 │   ├── prepare-workspace.sh  # cria worktree/clone isolado
 │   ├── cleanup-workspace.sh  # remove o workspace com segurança
 │   ├── run-sensors.sh        # roda os sensores da stack e resume para o PR
+│   ├── list-workspaces.sh    # lista os workspaces: pendências, PR, sensores
+│   ├── inventory.sh          # inventário dos repositórios locais (somente leitura)
 │   ├── test.sh               # roda todas as verificações do Hub
 │   └── lib/
+│       ├── config.sh         # LOCAL_REPOS_DIR/GITHUB_OWNER (.env e padrões)
 │       ├── detect-stack.sh   # detecção de stack (usada pelo prepare)
 │       └── require-git.sh    # exige git >= 2.31 (usada pelo prepare e pelo cleanup)
 ├── templates/pr-body.md      # modelo de corpo de PR para os repositórios alvo
@@ -155,7 +158,7 @@ Quando uma ação é negada e também pede confirmação no mesmo comando, a neg
 
 **Permissões pré-aprovadas.** O `.claude/settings.json` libera sem pedido de permissão os scripts do Hub, quando
 chamados pelo caminho relativo à raiz: `scripts/test.sh`, `tests/run.sh`, `scripts/prepare-workspace.sh`,
-`scripts/run-sensors.sh` e `scripts/cleanup-workspace.sh`. O hook continua valendo para eles (ex.: `--force` no
+`scripts/run-sensors.sh`, `scripts/cleanup-workspace.sh`, `scripts/list-workspaces.sh` e `scripts/inventory.sh`. O hook continua valendo para eles (ex.: `--force` no
 cleanup pede confirmação). Atenção: o `run-sensors.sh` executa o build e os testes do repositório alvo, ou seja,
 código desse repositório. O `tests/check-docs.sh` confere que todo script liberado existe.
 
@@ -221,6 +224,12 @@ scripts/cleanup-workspace.sh bookstore refactor/order-service --force
 scripts/run-sensors.sh workspace/bookstore-refactor-order-service
 scripts/run-sensors.sh workspace/bookstore-refactor-order-service --baseline workspace/.sensors/<...>
 scripts/run-sensors.sh workspace/<monorepo>-<branch>/<módulo> --dry-run   # só mostra o plano
+
+# Revisa os workspaces: pendências, estado do PR, sensores; sugere o cleanup dos já mergeados
+scripts/list-workspaces.sh            # --no-pr para não consultar o GitHub
+
+# Inventário dos repositórios de $LOCAL_REPOS_DIR, em Markdown (somente leitura, sem rede)
+scripts/inventory.sh > inventario.md
 ```
 
 - Branches com `/` viram `-` no nome da pasta: `workspace/bookstore-refactor-order-service`.
@@ -308,6 +317,33 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
 - Não instala dependências (avisa se faltar `node_modules/`), não roda builds nativos (só se pedidos ou no CI, ver
   guias de framework) e roda com `CI=true` (evita modo *watch*). Só aceita pastas dentro de `workspace/`.
 
+### Workspaces abertos (`scripts/list-workspaces.sh`)
+
+Somente leitura. Lista cada `workspace/<repo>-<branch>` com modo (worktree/clone), branch, pendências que o
+cleanup recusaria perder (alterações, commits fora de qualquer remoto e, em clone, stash), estado do PR da branch
+(via `gh`; `--no-pr` pula) e a última execução do `run-sensors.sh`. No fim, sugere
+`scripts/cleanup-workspace.sh workspace/<x> --yes` para os workspaces com PR mergeado ou fechado e sem pendências.
+
+```
+WORKSPACE                 MODO      BRANCH            PENDÊNCIAS    PR           SENSORES
+bookstore-refactor-order  worktree  refactor/order    nenhuma       #42 mergeado verde 2/2 (20261204-101500)
+fiap-product-api-fix-x    clone     fix/x             1 alteração   #7 aberto    vermelho 1/3 (20261204-110200)
+```
+
+### Inventário dos repositórios (`scripts/inventory.sh`)
+
+Ajuda a decidir onde aplicar `repo-audit` e `dependency-upgrade` primeiro. Para cada repositório Git de
+`$LOCAL_REPOS_DIR` (exceto o Hub), levanta stack (por módulo em monorepo), último commit, commits nos últimos 12 meses,
+CI, arquivos de teste, sensores configurados/previstos (plano do `run-sensors.sh --dry-run`) e observações
+(sem `origin`, sem wrapper, sem lockfile, alterações locais). Imprime em Markdown:
+
+- resumo por stack;
+- pontos de atenção: ativos sem CI, ativos sem testes, com plano mas nenhum sensor, alterações locais;
+- tabela completa, do commit mais recente para o mais antigo.
+
+Não altera nenhum repositório nem o `.git` deles (o `git status` usa `--no-optional-locks`) e não acessa a rede:
+o estado reflete o último `fetch` de cada repositório.
+
 ## Testes e CI
 
 `scripts/test.sh` roda todas as verificações do Hub — as mesmas que o CI (`.github/workflows/ci.yml`) roda em
@@ -316,7 +352,7 @@ cada PR e em cada push na `master`:
 | Verificação | O que cobre |
 |---|---|
 | `shellcheck` | scripts e testes de shell (obrigatório no CI; local, roda se instalado) |
-| `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh` e `run-sensors.sh` (com ferramentas falsas) |
+| `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh`, `run-sensors.sh` e `list-workspaces.sh` (com ferramentas falsas) e `inventory.sh` |
 | `tests/test_guardrails.py` | decisões do hook de guardrails (permitida, negada, pede confirmação) |
 | `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink, actions do CI fixadas por SHA, scripts do allowlist existem |
 

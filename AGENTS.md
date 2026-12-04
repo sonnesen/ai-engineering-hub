@@ -18,6 +18,7 @@ carregue os demais guias **somente quando necessários** (contexto progressivo).
   - Não existe → `gh repo clone $GITHUB_OWNER/<repo>` para `workspace/<repo>-<branch>`.
 - Todo comando de build, teste e git roda **dentro** de `workspace/<repo>-<branch>`.
 - Ao terminar (PR aberto ou tarefa abortada): `scripts/cleanup-workspace.sh <repo> <branch>`.
+  `scripts/list-workspaces.sh` mostra os workspaces abertos, pendências e estado dos PRs.
   Se ele recusar por trabalho pendente, reporte o que ficou pendente; **nunca** use `--force`
   sem confirmação do usuário.
 
@@ -117,7 +118,8 @@ pare e reporte ao usuário.
 ```
 .claude/    settings.json + hooks/guardrails.py (guardrails impostos ao Claude Code)
 .github/    workflows/ci.yml (roda scripts/test.sh em cada PR), dependabot.yml
-scripts/    prepare-workspace.sh, cleanup-workspace.sh, run-sensors.sh, test.sh, lib/ (detect-stack.sh, require-git.sh)
+scripts/    prepare-workspace.sh, cleanup-workspace.sh, run-sensors.sh, list-workspaces.sh, inventory.sh,
+            test.sh, lib/ (config.sh, detect-stack.sh, require-git.sh)
 stacks/     guias por linguagem/framework (padrões + sensores); Java = java-core + framework
 workflows/  procedimentos por tipo de tarefa
 templates/  modelos de saída (pr-body.md: corpo dos PRs nos repositórios alvo)

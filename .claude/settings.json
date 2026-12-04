@@ -6,7 +6,9 @@
       "Bash(tests/run.sh:*)",
       "Bash(scripts/prepare-workspace.sh:*)",
       "Bash(scripts/run-sensors.sh:*)",
-      "Bash(scripts/cleanup-workspace.sh:*)"
+      "Bash(scripts/cleanup-workspace.sh:*)",
+      "Bash(scripts/list-workspaces.sh:*)",
+      "Bash(scripts/inventory.sh:*)"
     ]
   },
   "hooks": {
