@@ -109,7 +109,7 @@ pare e reporte ao usuário.
 ```
 .claude/    settings.json + hooks/guardrails.py (guardrails impostos ao Claude Code)
 .github/    workflows/ci.yml (roda scripts/test.sh em cada PR)
-scripts/    prepare-workspace.sh, cleanup-workspace.sh, test.sh, lib/detect-stack.sh
+scripts/    prepare-workspace.sh, cleanup-workspace.sh, test.sh, lib/ (detect-stack.sh, require-git.sh)
 stacks/     guias por linguagem/framework (padrões + sensores); Java = java-core + framework
 workflows/  procedimentos por tipo de tarefa
 tests/      testes dos scripts, do hook e da coerência da documentação

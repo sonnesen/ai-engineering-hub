@@ -47,7 +47,7 @@ fake_hub() {
   FAKE_HUB="$TEST_TMP/projetos/hub"
   mkdir -p "$FAKE_HUB/scripts/lib"
   cp "$HUB_ROOT/scripts/prepare-workspace.sh" "$FAKE_HUB/scripts/"
-  cp "$HUB_ROOT/scripts/lib/detect-stack.sh" "$FAKE_HUB/scripts/lib/"
+  cp "$HUB_ROOT/scripts/lib/detect-stack.sh" "$HUB_ROOT/scripts/lib/require-git.sh" "$FAKE_HUB/scripts/lib/"
   git init -q "$FAKE_HUB"
 }
 help_value() {  # <variável> -> valor exibido em --help

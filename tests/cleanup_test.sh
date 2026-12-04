@@ -7,8 +7,9 @@
 
 setup_hub() {
   HUB="$TEST_TMP/hub"; WS="$HUB/workspace"; CLEANUP="$HUB/scripts/cleanup-workspace.sh"
-  mkdir -p "$HUB/scripts" "$WS"
+  mkdir -p "$HUB/scripts/lib" "$WS"
   cp "$HUB_ROOT/scripts/cleanup-workspace.sh" "$CLEANUP"
+  cp "$HUB_ROOT/scripts/lib/require-git.sh" "$HUB/scripts/lib/"
   git init -q --bare -b main "$TEST_TMP/origin.git"
   git clone -q "$TEST_TMP/origin.git" "$TEST_TMP/seed" 2>/dev/null
   echo a > "$TEST_TMP/seed/a"
