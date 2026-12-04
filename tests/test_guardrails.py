@@ -1,0 +1,182 @@
+"""Testes do hook .claude/hooks/guardrails.py.
+
+Executar: python3 -m unittest discover -s tests -p 'test_*.py'
+
+Cada teste envia um evento PreToolUse ao script (como o Claude Code faz) e confere a
+decisão: "segue" (sem saída), "deny" ou "ask". O ambiente é isolado: um Hub e uma pasta
+$LOCAL_REPOS_DIR temporários, e HOME temporário.
+"""
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+HOOK = Path(__file__).resolve().parent.parent / ".claude" / "hooks" / "guardrails.py"
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.com",
+    "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.com",
+    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+}
+
+
+def git_init(path, branch):
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "-q", "-b", branch, str(path)], check=True,
+                   env={**os.environ, **GIT_ENV})
+
+
+class GuardrailsTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name).resolve()
+        self.projects = root / "projects"           # $LOCAL_REPOS_DIR
+        self.hub = self.projects / "hub"            # Hub (dentro de LOCAL_REPOS_DIR, como no uso real)
+        self.home = root / "home"
+        self.home.mkdir()
+        git_init(self.hub, "feat/trabalho")
+        git_init(self.projects / "outro-repo", "main")
+        git_init(self.projects / "repo-feat", "feat/x")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    # --- auxiliares ---------------------------------------------------------
+    def decide(self, tool, tool_input, cwd=None):
+        event = {"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd or self.hub)}
+        env = {**os.environ, **GIT_ENV, "CLAUDE_PROJECT_DIR": str(self.hub),
+               "LOCAL_REPOS_DIR": str(self.projects), "HOME": str(self.home)}
+        result = subprocess.run(["python3", str(HOOK)], input=json.dumps(event),
+                                capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        if not result.stdout.strip():
+            return "segue"
+        return json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
+
+    def write(self, path, cwd=None):
+        return self.decide("Write", {"file_path": str(path)}, cwd)
+
+    def bash(self, command, cwd=None):
+        return self.decide("Bash", {"command": command}, cwd)
+
+    # --- escrita de arquivos ------------------------------------------------
+    def test_escrita_em_workspace_segue(self):
+        self.assertEqual(self.write(self.hub / "workspace" / "r-x" / "A.java"), "segue")
+
+    def test_escrita_no_hub_em_branch_de_trabalho_segue(self):
+        self.assertEqual(self.write(self.hub / "AGENTS.md"), "segue")
+
+    def test_escrita_no_hub_em_master_e_negada(self):
+        subprocess.run(["git", "-C", str(self.hub), "switch", "-q", "-c", "master"], check=True,
+                       env={**os.environ, **GIT_ENV})
+        self.assertEqual(self.write(self.hub / "AGENTS.md"), "deny")
+
+    def test_workspace_com_hub_em_master_segue(self):
+        subprocess.run(["git", "-C", str(self.hub), "switch", "-q", "-c", "master"], check=True,
+                       env={**os.environ, **GIT_ENV})
+        self.assertEqual(self.write(self.hub / "workspace" / "r" / "a.txt"), "segue")
+
+    def test_escrita_em_outro_repo_local_e_negada(self):
+        self.assertEqual(self.write(self.projects / "outro-repo" / "x.md"), "deny")
+
+    def test_escrita_com_caminho_relativo_para_outro_repo_e_negada(self):
+        self.assertEqual(self.write("../outro-repo/pom.xml"), "deny")
+
+    def test_notebook_em_outro_repo_e_negado(self):
+        decision = self.decide("NotebookEdit",
+                               {"notebook_path": str(self.projects / "outro-repo" / "n.ipynb")})
+        self.assertEqual(decision, "deny")
+
+    def test_escrita_em_home_claude_segue(self):
+        self.assertEqual(self.write(self.home / ".claude" / "plans" / "p.md"), "segue")
+
+    def test_escrita_no_scratchpad_segue(self):
+        self.assertEqual(self.write("/tmp/claude-1000/sessao/scratchpad/a.sh"), "segue")
+
+    def test_escrita_em_outro_caminho_pede_confirmacao(self):
+        self.assertEqual(self.write(self.home / "Documentos" / "a.md"), "ask")
+
+    # --- git ----------------------------------------------------------------
+    def test_push_normal_segue(self):
+        self.assertEqual(self.bash("git push -u origin feat/x"), "segue")
+
+    def test_push_force_with_lease_segue(self):
+        self.assertEqual(self.bash("git push --force-with-lease origin feat/x"), "segue")
+
+    def test_push_force_e_negado(self):
+        self.assertEqual(self.bash("git push --force origin feat/x"), "deny")
+
+    def test_push_f_e_negado(self):
+        self.assertEqual(self.bash("git push -f"), "deny")
+
+    def test_push_refspec_forcado_e_negado(self):
+        self.assertEqual(self.bash("git push origin +feat/x"), "deny")
+
+    def test_push_para_main_e_negado(self):
+        self.assertEqual(self.bash("git push origin main"), "deny")
+
+    def test_push_head_para_master_e_negado(self):
+        self.assertEqual(self.bash("git push origin HEAD:master"), "deny")
+
+    def test_push_sem_refspec_a_partir_de_main_e_negado(self):
+        self.assertEqual(self.bash("git push", cwd=self.projects / "outro-repo"), "deny")
+
+    def test_push_com_git_c_para_repo_em_main_e_negado(self):
+        self.assertEqual(self.bash(f"git -C {self.projects / 'outro-repo'} push"), "deny")
+
+    def test_cd_e_push_em_repo_em_main_e_negado(self):
+        self.assertEqual(self.bash(f"cd {self.projects / 'outro-repo'} && git push"), "deny")
+
+    def test_commit_em_main_e_negado(self):
+        self.assertEqual(self.bash(f"cd {self.projects / 'outro-repo'} && git commit -m x"), "deny")
+
+    def test_commit_em_branch_de_trabalho_segue(self):
+        self.assertEqual(self.bash("git commit -m x", cwd=self.projects / "repo-feat"), "segue")
+
+    def test_texto_com_git_push_force_em_echo_segue(self):
+        self.assertEqual(self.bash('echo "git push --force"'), "segue")
+
+    # --- pular testes -------------------------------------------------------
+    def test_maven_sem_pular_testes_segue(self):
+        self.assertEqual(self.bash("./mvnw clean verify"), "segue")
+
+    def test_skip_tests_pede_confirmacao(self):
+        self.assertEqual(self.bash("./mvnw verify -DskipTests"), "ask")
+
+    def test_skip_tests_false_segue(self):
+        self.assertEqual(self.bash("./mvnw verify -DskipTests=false"), "segue")
+
+    def test_maven_test_skip_pede_confirmacao(self):
+        self.assertEqual(self.bash("mvn package -Dmaven.test.skip=true"), "ask")
+
+    def test_skip_its_em_maven_opts_pede_confirmacao(self):
+        self.assertEqual(self.bash('MAVEN_OPTS="-DskipITs" ./mvnw verify'), "ask")
+
+    def test_gradle_x_test_pede_confirmacao(self):
+        self.assertEqual(self.bash("./gradlew build -x test"), "ask")
+
+    def test_gradle_exclude_task_check_pede_confirmacao(self):
+        self.assertEqual(self.bash("./gradlew build --exclude-task=check"), "ask")
+
+    def test_gradle_x_javadoc_segue(self):
+        self.assertEqual(self.bash("./gradlew build -x javadoc"), "segue")
+
+    def test_grep_x_test_segue(self):
+        self.assertEqual(self.bash("grep -x test arquivo.txt"), "segue")
+
+    def test_deny_prevalece_sobre_ask(self):
+        self.assertEqual(self.bash("./mvnw install -DskipTests && git push --force"), "deny")
+
+    # --- robustez -----------------------------------------------------------
+    def test_json_invalido_segue(self):
+        result = subprocess.run(["python3", str(HOOK)], input="nao-json",
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_comando_comum_segue(self):
+        self.assertEqual(self.bash("ls -la"), "segue")
+
+
+if __name__ == "__main__":
+    unittest.main()

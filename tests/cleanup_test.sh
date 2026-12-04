@@ -1,0 +1,125 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154  # output, status, TEST_TMP e HUB_ROOT vêm de tests/run.sh
+# Testes de scripts/cleanup-workspace.sh. Executar com tests/run.sh.
+#
+# Cada teste monta um Hub falso em $TEST_TMP/hub (cópia do script + workspace/),
+# um remoto "origin" e um repositório principal para as worktrees.
+
+setup_hub() {
+  HUB="$TEST_TMP/hub"; WS="$HUB/workspace"; CLEANUP="$HUB/scripts/cleanup-workspace.sh"
+  mkdir -p "$HUB/scripts" "$WS"
+  cp "$HUB_ROOT/scripts/cleanup-workspace.sh" "$CLEANUP"
+  git init -q --bare -b main "$TEST_TMP/origin.git"
+  git clone -q "$TEST_TMP/origin.git" "$TEST_TMP/seed" 2>/dev/null
+  echo a > "$TEST_TMP/seed/a"
+  git -C "$TEST_TMP/seed" add a
+  git -C "$TEST_TMP/seed" commit -qm init
+  git -C "$TEST_TMP/seed" push -q origin main
+  git clone -q "$TEST_TMP/origin.git" "$TEST_TMP/main"
+}
+new_worktree() { git -C "$TEST_TMP/main" worktree add -q -b "$1" "$WS/$2" origin/main 2>/dev/null; }
+new_clone()    { git clone -q "$TEST_TMP/origin.git" "$WS/$1" 2>/dev/null; }
+
+# --- Worktree ----------------------------------------------------------------
+test_worktree_limpa_e_removida() {
+  setup_hub; new_worktree b1 wt
+  run "$CLEANUP" "$WS/wt" --yes
+  assert_eq 0 "$status"; assert_not_exists "$WS/wt"
+  git -C "$TEST_TMP/main" show-ref --verify --quiet refs/heads/b1 || fail "a branch b1 deveria ser preservada"
+}
+
+test_worktree_com_alteracao_e_recusada_mesmo_com_yes() {
+  setup_hub; new_worktree b1 wt; echo x >> "$WS/wt/a"
+  run "$CLEANUP" "$WS/wt" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/wt"
+  assert_contains "$output" "Alterações não commitadas"
+}
+
+test_worktree_com_arquivo_novo_e_recusada() {
+  setup_hub; new_worktree b1 wt; echo n > "$WS/wt/novo.txt"
+  run "$CLEANUP" "$WS/wt" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/wt"
+}
+
+test_worktree_com_alteracao_e_force_e_removida() {
+  setup_hub; new_worktree b1 wt; echo x >> "$WS/wt/a"
+  run "$CLEANUP" "$WS/wt" --yes --force
+  assert_eq 0 "$status"; assert_not_exists "$WS/wt"
+}
+
+test_worktree_com_commit_sem_push_e_removida() {
+  # O commit fica na branch do repositório principal; nada se perde.
+  setup_hub; new_worktree b1 wt
+  echo y >> "$WS/wt/a"; git -C "$WS/wt" commit -qam c
+  run "$CLEANUP" "$WS/wt" --yes
+  assert_eq 0 "$status"; assert_not_exists "$WS/wt"
+}
+
+# --- Clone -------------------------------------------------------------------
+test_clone_limpo_e_removido() {
+  setup_hub; new_clone c
+  run "$CLEANUP" "$WS/c" --yes
+  assert_eq 0 "$status"; assert_not_exists "$WS/c"
+}
+
+test_clone_branch_nova_sem_commits_e_removido() {
+  setup_hub; new_clone c; git -C "$WS/c" switch -qc feat/x
+  run "$CLEANUP" "$WS/c" --yes
+  assert_eq 0 "$status"; assert_not_exists "$WS/c"
+}
+
+test_clone_com_commit_nao_enviado_e_recusado() {
+  setup_hub; new_clone c; git -C "$WS/c" switch -qc feat/y
+  echo z >> "$WS/c/a"; git -C "$WS/c" commit -qam novo
+  run "$CLEANUP" "$WS/c" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/c"
+  assert_contains "$output" "Commits não enviados"
+}
+
+test_clone_com_stash_e_recusado() {
+  setup_hub; new_clone c; echo s >> "$WS/c/a"; git -C "$WS/c" stash -q
+  run "$CLEANUP" "$WS/c" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/c"
+  assert_contains "$output" "stash"
+}
+
+test_clone_com_commit_em_head_destacado_e_recusado() {
+  setup_hub; new_clone c; git -C "$WS/c" switch -q --detach
+  echo d >> "$WS/c/a"; git -C "$WS/c" commit -qam det
+  run "$CLEANUP" "$WS/c" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/c"
+}
+
+test_clone_com_commit_nao_enviado_e_force_e_removido() {
+  setup_hub; new_clone c; git -C "$WS/c" switch -qc feat/y
+  echo z >> "$WS/c/a"; git -C "$WS/c" commit -qam novo
+  run "$CLEANUP" "$WS/c" --yes --force
+  assert_eq 0 "$status"; assert_not_exists "$WS/c"
+}
+
+test_repositorio_sem_commits_e_removido() {
+  setup_hub; git init -q "$WS/vazio"
+  run "$CLEANUP" "$WS/vazio" --yes
+  assert_eq 0 "$status"; assert_not_exists "$WS/vazio"
+}
+
+test_force_respondendo_nao_mantem() {
+  setup_hub; new_clone c; echo s >> "$WS/c/a"
+  set +e; output="$(echo n | "$CLEANUP" "$WS/c" --force 2>&1)"; status=$?; set -e
+  assert_eq 0 "$status"; assert_exists "$WS/c"
+  assert_contains "$output" "Cancelado"
+}
+
+# --- Guardrails de caminho ---------------------------------------------------
+test_recusa_caminho_fora_de_workspace() {
+  setup_hub; mkdir -p "$TEST_TMP/fora/.git"
+  run "$CLEANUP" "$TEST_TMP/fora" --yes
+  assert_eq 1 "$status"; assert_exists "$TEST_TMP/fora"
+  assert_contains "$output" "não está dentro"
+}
+
+test_recusa_subdiretorio_do_workspace() {
+  setup_hub; new_clone c; mkdir -p "$WS/c/sub"
+  run "$CLEANUP" "$WS/c/sub" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/c/sub"
+}
