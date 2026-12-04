@@ -2,12 +2,19 @@
 # =============================================================================
 # detect-stack.sh — funções de detecção de stack usadas pelo prepare-workspace.sh.
 #
-# Carregue com `source`; não executa nada sozinho. Uso:
+# Requer bash (usa read -a, compgen e arrays). Carregue com `source`; não executa
+# nada sozinho. Uso:
 #   source scripts/lib/detect-stack.sh
-#   detect_stack <diretório>   # imprime as stacks separadas por espaço ou "desconhecida"
+#   detect_stack <dir>        # stacks com guia em stacks/, separadas por espaço, ou "desconhecida"
+#   detect_unsupported <dir>  # stacks reconhecidas, mas sem guia (android, go, dotnet, html-estatico)
+#   detect_modules <dir>      # uma linha por subpasta de 1º nível com stack: <pasta>\t<com guia>\t<sem guia>
 #
+# As três olham só o diretório informado (detect_stack inclui os módulos Java filhos).
 # Regras em AGENTS.md §2. Testes em tests/detect_stack_test.sh.
 # =============================================================================
+
+# Subpastas ignoradas por detect_modules (dependências, saídas de build, IDE, CI).
+DETECT_SKIP_DIRS=" node_modules target build dist out vendor bin obj docs "
 
 # Procura um termo nos arquivos de build Java (todos os módulos + version catalog do Gradle).
 java_build_contains() {
@@ -18,6 +25,20 @@ java_build_contains() {
     --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=target \
     --exclude-dir=build --exclude-dir=.gradle --exclude-dir=.mvn \
     -e "$term" "$dir"
+}
+
+# Arquivo de build Java na raiz (inclui settings.gradle de multi-módulo Gradle sem build.gradle na raiz).
+has_java_build() {
+  local dir="$1"
+  [[ -f "$dir/pom.xml" || -f "$dir/build.gradle" || -f "$dir/build.gradle.kts" \
+     || -f "$dir/settings.gradle" || -f "$dir/settings.gradle.kts" ]]
+}
+
+# App Android (Gradle, mas os sensores e padrões de java-core.md não se aplicam): manifesto no
+# módulo app/ ou na raiz. Biblioteca Java com módulos Android (ex.: grpc-java) continua Java.
+is_android() {
+  has_java_build "$1" \
+    && [[ -f "$1/app/src/main/AndroidManifest.xml" || -f "$1/src/main/AndroidManifest.xml" ]]
 }
 
 # Java: java-core sempre + guia(s) do framework detectado (ver AGENTS.md §2).
@@ -31,7 +52,7 @@ detect_java_stacks() {
 
 detect_stack() {
   local dir="$1" stacks=()
-  if [[ -f "$dir/pom.xml" || -f "$dir/build.gradle" || -f "$dir/build.gradle.kts" ]]; then
+  if has_java_build "$dir" && ! is_android "$dir"; then
     local java_stacks
     read -r -a java_stacks <<< "$(detect_java_stacks "$dir")"
     stacks+=("${java_stacks[@]}")
@@ -52,4 +73,35 @@ detect_stack() {
   else
     echo "${stacks[*]}"
   fi
+}
+
+# Stacks reconhecidas que não têm guia: o agente não deve seguir sem confirmar com o usuário.
+detect_unsupported() {
+  local dir="$1" others=()
+  is_android "$dir" && others+=("android")
+  [[ -f "$dir/go.mod" ]] && others+=("go")
+  if compgen -G "$dir/*.csproj" >/dev/null || compgen -G "$dir/*.sln" >/dev/null \
+     || compgen -G "$dir/*.fsproj" >/dev/null; then
+    others+=("dotnet")
+  fi
+  # Site estático: index.html na raiz e nenhuma outra stack.
+  if [[ ${#others[@]} -eq 0 && -f "$dir/index.html" && "$(detect_stack "$dir")" == "desconhecida" ]]; then
+    others+=("html-estatico")
+  fi
+  echo "${others[*]}"
+}
+
+detect_modules() {
+  local dir="$1" sub name stacks unsupported
+  for sub in "$dir"/*/; do
+    [[ -d "$sub" ]] || continue
+    name="$(basename "$sub")"
+    [[ "$name" == .* || "$DETECT_SKIP_DIRS" == *" $name "* ]] && continue
+    stacks="$(detect_stack "$sub")"
+    unsupported="$(detect_unsupported "$sub")"
+    [[ "$stacks" == "desconhecida" ]] && stacks=""
+    if [[ -n "$stacks" || -n "$unsupported" ]]; then
+      printf '%s\t%s\t%s\n' "$name" "$stacks" "$unsupported"
+    fi
+  done
 }

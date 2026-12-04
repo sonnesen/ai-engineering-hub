@@ -11,6 +11,7 @@
 #   5. Toda stack que o detect-stack.sh pode emitir tem um guia em stacks/.
 #   6. Todo workflow que abre PR (gh pr create) cita templates/pr-body.md, e todo
 #      workflow citado no modelo existe.
+#   7. Toda stack sem guia que o detect-stack.sh pode emitir é citada no AGENTS.md e no README.md.
 # =============================================================================
 set -euo pipefail
 
@@ -53,6 +54,12 @@ for wf in workflows/*.md; do
     err "$wf abre PR, mas não cita templates/pr-body.md"
   fi
 done
+
+# 7. Stacks sem guia documentadas (o agente precisa saber que não deve seguir sem confirmar)
+while IFS= read -r stack; do
+  grep -q "\`$stack\`" AGENTS.md || err "detect-stack.sh emite '$stack' (sem guia), mas o AGENTS.md não o cita"
+  grep -q "\`$stack\`" README.md || err "detect-stack.sh emite '$stack' (sem guia), mas o README.md não o cita"
+done < <(grep -ohE 'others\+=\("[a-z-]+"\)' scripts/lib/detect-stack.sh | grep -oE '"[a-z-]+"' | tr -d '"' | sort -u)
 
 if [[ $errors -gt 0 ]]; then
   printf '%d problema(s) de coerência na documentação.\n' "$errors" >&2

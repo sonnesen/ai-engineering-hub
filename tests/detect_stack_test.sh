@@ -98,3 +98,97 @@ test_varias_stacks() {
   put package.json '{"devDependencies": {"typescript": "^5"}}'
   assert_eq "java-core java-spring typescript" "$(detect)"
 }
+
+# --- Gradle multi-módulo sem build.gradle na raiz ------------------------------
+test_settings_gradle_na_raiz_e_java() {
+  put settings.gradle "include 'domain', 'application'"
+  put application/build.gradle 'plugins { id "org.springframework.boot" version "3.3.0" }
+dependencies { implementation "org.springframework.boot:spring-boot-starter-web" }'
+  assert_eq "java-core java-spring" "$(detect)"
+}
+
+# --- Android (sem guia) --------------------------------------------------------
+test_android_nao_e_java_core() {
+  put build.gradle 'buildscript { dependencies { classpath "com.android.tools.build:gradle:8.5.0" } }'
+  put app/build.gradle 'plugins { id "com.android.application" }'
+  put app/src/main/AndroidManifest.xml '<manifest/>'
+  assert_eq "desconhecida" "$(detect)"
+  assert_eq "android" "$(detect_unsupported "$TEST_TMP/repo")"
+}
+
+test_android_de_modulo_unico_na_raiz() {
+  put build.gradle 'plugins { id "com.android.application" }'
+  put src/main/AndroidManifest.xml '<manifest/>'
+  assert_eq "android" "$(detect_unsupported "$TEST_TMP/repo")"
+}
+
+test_biblioteca_java_com_modulo_android_continua_java() {
+  put settings.gradle "include 'core', 'android'"
+  put build.gradle 'plugins.withId("com.android.base") { }'
+  put android/build.gradle 'plugins { id "com.android.library" }'
+  put android/src/main/AndroidManifest.xml '<manifest/>'
+  assert_eq "java-core" "$(detect)"
+  assert_eq "" "$(detect_unsupported "$TEST_TMP/repo")"
+}
+
+# --- Stacks reconhecidas sem guia ---------------------------------------------
+unsupported() { detect_unsupported "$TEST_TMP/repo"; }
+
+test_go() {
+  put go.mod 'module github.com/x/y'
+  assert_eq "desconhecida" "$(detect)"
+  assert_eq "go" "$(unsupported)"
+}
+
+test_dotnet_por_csproj_e_sln() {
+  put App.Web.csproj '<Project Sdk="Microsoft.NET.Sdk.Web" />'
+  assert_eq "dotnet" "$(unsupported)"
+  rm "$TEST_TMP/repo/App.Web.csproj"
+  put App.sln ''
+  assert_eq "dotnet" "$(unsupported)"
+}
+
+test_html_estatico() {
+  put index.html '<html></html>'
+  assert_eq "html-estatico" "$(unsupported)"
+}
+
+test_index_html_com_package_json_nao_e_estatico() {
+  put index.html '<html></html>'
+  put package.json '{"name": "x"}'
+  assert_eq "javascript" "$(detect)"
+  assert_eq "" "$(unsupported)"
+}
+
+test_stack_suportada_nao_tem_sem_guia() {
+  put pom.xml '<artifactId>spring-boot-starter-web</artifactId>'
+  assert_eq "" "$(unsupported)"
+}
+
+# --- Módulos de 1º nível --------------------------------------------------------
+modules() { detect_modules "$TEST_TMP/repo"; }
+
+test_modulos_de_monorepo() {
+  put crud-spring/pom.xml '<artifactId>spring-boot-starter-web</artifactId>'
+  put crud-angular/package.json '{"devDependencies": {"typescript": "~5.4"}}'
+  put wallet/go.mod 'module wallet'
+  put docs/index.html '<html></html>'
+  put README.md '# x'
+  local esperado
+  esperado="$(printf '%s\t%s\t%s\n' crud-angular typescript '' crud-spring 'java-core java-spring' '' wallet '' go)"
+  assert_eq "$esperado" "$(modules)"
+}
+
+test_modulos_ignora_pastas_ocultas_e_de_build() {
+  put .github/package.json '{}'
+  put node_modules/lib/package.json '{}'
+  put target/pom.xml '<x/>'
+  put build/package.json '{}'
+  put api/pyproject.toml '[project]'
+  assert_eq "$(printf 'api\tpython\t')" "$(modules)"
+}
+
+test_modulos_sem_stack_nao_aparecem() {
+  put notas/a.txt 'x'
+  assert_eq "" "$(modules)"
+}

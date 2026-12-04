@@ -58,7 +58,7 @@ ai-engineering-hub/
 
 | Stack | Detecção | Guias carregados |
 |---|---|---|
-| Java (puro) | `pom.xml` / `build.gradle*` | `stacks/java-core.md` |
+| Java (puro) | `pom.xml` / `build.gradle*` / `settings.gradle*` | `stacks/java-core.md` |
 | Java + Spring Boot | build contém `spring-boot` | `java-core.md` + `stacks/java-spring.md` |
 | Java + Quarkus | build contém `quarkus` | `java-core.md` + `stacks/java-quarkus.md` |
 | Java + Micronaut | build contém `micronaut` | `java-core.md` + `stacks/java-micronaut.md` |
@@ -66,12 +66,22 @@ ai-engineering-hub/
 | TypeScript | `tsconfig*.json` na raiz ou dependência `typescript` no `package.json` | `stacks/typescript.md` |
 | JavaScript | `package.json` sem TypeScript | `stacks/javascript.md` |
 
+Stacks **reconhecidas, mas sem guia** (o agente não segue sem confirmar com o usuário):
+
+| Stack | Detecção |
+|---|---|
+| `android` | build Gradle + `AndroidManifest.xml` em `app/src/main/` ou `src/main/` |
+| `go` | `go.mod` |
+| `dotnet` | `*.csproj`, `*.sln` ou `*.fsproj` |
+| `html-estatico` | `index.html` na raiz e nenhuma outra stack |
+
 O guia do framework Java **complementa** o `java-core.md` (que define os sensores base) e nunca o substitui.
 Anotações e bibliotecas de Spring, Quarkus e Micronaut não se misturam (guardrail em `AGENTS.md` §4).
 
-### Como a detecção funciona (`detect_stack()`)
+### Como a detecção funciona (`scripts/lib/detect-stack.sh`)
 
-Ao final do `prepare-workspace.sh`, a função `detect_stack()` (em `scripts/lib/detect-stack.sh`) inspeciona o workspace e lista as stacks e os guias:
+Ao final do `prepare-workspace.sh`, as funções `detect_stack()`, `detect_unsupported()` e `detect_modules()`
+inspecionam o workspace e listam as stacks e os guias:
 
 ```
   Stack(s)    : java-core java-quarkus
@@ -80,16 +90,35 @@ Ao final do `prepare-workspace.sh`, a função `detect_stack()` (em `scripts/lib
                 .../stacks/java-quarkus.md
 ```
 
+Em um monorepo sem build na raiz, cada subpasta de 1º nível é detectada separadamente:
+
+```
+  Stack(s)    : desconhecida na raiz; módulos detectados:
+                crud-angular/            typescript
+                crud-spring/             java-core java-spring
+                wallet/                  go (sem guia)
+  Guias       :
+                .../stacks/typescript.md
+                .../stacks/java-core.md
+                .../stacks/java-spring.md
+[prepare] Monorepo: confirme com o usuário quais módulos serão alterados e carregue só os guias deles (AGENTS.md §2).
+[prepare] Stack sem guia no Hub (go): não siga sem guia; confirme com o usuário como prosseguir (AGENTS.md §2).
+```
+
 - **Sinal na raiz:** a stack é reconhecida pelos arquivos da tabela acima **na raiz** do repositório.
-- **Java:** com `pom.xml`/`build.gradle*` na raiz, sempre lista `java-core` e procura `spring-boot`, `quarkus`
+- **Java:** com `pom.xml`/`build.gradle*`/`settings.gradle*` na raiz, sempre lista `java-core` e procura `spring-boot`, `quarkus`
   e `micronaut` nos arquivos de build de todos os módulos (`pom.xml`, `build.gradle*`, `settings.gradle*`,
   `gradle.properties`, `gradle/libs.versions.toml`), ignorando `target/`, `build/`, `.gradle/`, `.mvn/`,
   `node_modules/` e `.git/`. Cada framework encontrado entra na lista.
 - **Várias stacks:** todas são listadas (ex.: `java-core java-spring typescript`); o agente lê só os guias
   das partes que vai alterar.
-- **Nenhum sinal na raiz:** imprime `desconhecida` e um aviso, **sem interromper** o script; o workspace é
-  criado normalmente. Monorepos sem build na raiz caem aqui — o agente segue a regra de stack desconhecida
-  do `AGENTS.md` §2 e confirma os guias com o usuário.
+- **Android:** um app Android (manifesto em `app/src/main/` ou `src/main/`) não recebe `java-core`, cujos
+  sensores não se aplicam; sai como `android` (sem guia). Biblioteca Java com módulos Android continua Java.
+- **Stack sem guia** (`android`, `go`, `dotnet`, `html-estatico`): é nomeada na saída, com um aviso.
+- **Nenhum sinal na raiz:** cada subpasta de 1º nível é detectada (ignorando pastas ocultas, `docs/`,
+  `node_modules/`, `target/`, `build/`, `dist/`, `out/`, `vendor/`, `bin/` e `obj/`) e listada com suas stacks.
+  Sem nada também nas subpastas, imprime `desconhecida` e um aviso. Em nenhum caso o script é interrompido:
+  o agente segue a regra do `AGENTS.md` §2 e confirma com o usuário.
 - A saída é uma **sugestão**: o agente confirma no arquivo de build se ela parecer incoerente.
 
 ## Guardrails automáticos (Claude Code)

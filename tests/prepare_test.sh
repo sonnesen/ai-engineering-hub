@@ -216,3 +216,51 @@ test_worktree_define_origin_head_quando_ausente() {
   assert_eq 0 "$status"
   assert_eq "origin/main" "$(git -C "$APP" symbolic-ref --short refs/remotes/origin/HEAD)"
 }
+
+# --- Resumo de stacks: monorepo e stacks sem guia ------------------------------
+# Publica arquivos no remoto (seed) antes do prepare: <caminho> <conteúdo> ...
+seed_files() {
+  while [[ $# -gt 0 ]]; do
+    mkdir -p "$(dirname "$TEST_TMP/seed/$1")"
+    printf '%s\n' "$2" > "$TEST_TMP/seed/$1"
+    git -C "$TEST_TMP/seed" add "$1"
+    shift 2
+  done
+  git -C "$TEST_TMP/seed" commit -qm arquivos
+  git -C "$TEST_TMP/seed" push -q origin main
+}
+
+test_resumo_lista_modulos_de_monorepo_e_guias() {
+  setup_local_repo
+  seed_files api/pom.xml '<artifactId>spring-boot-starter-web</artifactId>' \
+             web/package.json '{"devDependencies": {"typescript": "~5.4"}}' \
+             wallet/go.mod 'module wallet'
+  prepare_app feat/x
+  assert_eq 0 "$status"
+  assert_contains "$output" "desconhecida na raiz; módulos detectados:"
+  assert_contains "$output" "api/                     java-core java-spring"
+  assert_contains "$output" "wallet/                  go (sem guia)"
+  assert_contains "$output" "$FAKE_HUB/stacks/java-spring.md"
+  assert_contains "$output" "$FAKE_HUB/stacks/typescript.md"
+  assert_contains "$output" "Monorepo: confirme com o usuário"
+  assert_contains "$output" "Stack sem guia no Hub (go)"
+}
+
+test_resumo_de_stack_sem_guia_na_raiz() {
+  setup_local_repo
+  seed_files go.mod 'module app'
+  prepare_app feat/x
+  assert_eq 0 "$status"
+  assert_contains "$output" "Stack(s)    : desconhecida (sem guia: go)"
+  assert_contains "$output" "Stack sem guia no Hub (go)"
+}
+
+test_resumo_de_stack_suportada_nao_avisa() {
+  setup_local_repo
+  seed_files pyproject.toml '[project]'
+  prepare_app feat/x
+  assert_eq 0 "$status"
+  assert_contains "$output" "Stack(s)    : python"
+  assert_contains "$output" "$FAKE_HUB/stacks/python.md"
+  [[ "$output" != *"sem guia"* && "$output" != *"Monorepo"* ]] || fail "não deveria avisar: $output"
+}
