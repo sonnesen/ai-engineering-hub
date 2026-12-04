@@ -357,5 +357,34 @@ test_baseline_antiga_sem_metricas_compara_pelo_texto() {
   printf 'Build + testes\tmvn -B clean verify\tverde: 9 passando\t5s\n' > "$baseline"
   sensors "$APP" --baseline "$baseline"
   assert_eq 3 "$status"
-  assert_contains "$output" "(passando 9 → 6)"
+  assert_contains "$output" "(passando 9 → 6; pulados 0 → 1)"
+}
+
+test_mais_testes_pulados_e_regressao() {
+  setup_hub; put pyproject.toml '[project]
+dependencies = ["pytest"]'
+  fake_tool pytest 'echo "===== 5 passed${FAKE_SKIPPED:+, $FAKE_SKIPPED skipped} in 0.1s ====="'
+  sensors "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_SKIPPED=2 "$SENSORS" "$APP" --baseline "$baseline"
+  assert_eq 3 "$status"
+  assert_contains "$output" "verde: 5 passando, 2 pulados ⚠️ **regressão** (pulados 0 → 2) |"
+  assert_contains "$(cat "$(last_run)/regressoes.tsv")" "Testes	pulados 0 → 2"
+}
+
+test_baseline_antiga_sem_pulados_no_texto_conta_zero() {
+  maven_project  # o mvn falso imprime 1 pulado
+  local baseline="$TEST_TMP/antiga.tsv"
+  printf 'Build + testes\tmvn -B clean verify\tverde: 6 passando\t5s\n' > "$baseline"
+  sensors "$APP" --baseline "$baseline"
+  assert_contains "$output" "(pulados 0 → 1)"
+}
+
+test_sem_regressao_nao_grava_regressoes_tsv() {
+  maven_project
+  sensors "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  sensors "$APP" --baseline "$baseline"
+  assert_eq 0 "$status"
+  assert_not_exists "$(last_run)/regressoes.tsv"
 }

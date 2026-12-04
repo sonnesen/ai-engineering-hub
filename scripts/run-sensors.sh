@@ -17,7 +17,8 @@
 #   --baseline    pasta (ou resultados.tsv) de uma execução anterior: a tabela
 #                 ganha as colunas Baseline e Resultado e marca as regressões
 #                 (sensor que era verde e não é mais, mais falhas, menos testes
-#                 passando, cobertura menor, sensor que deixou de rodar)
+#                 passando, mais testes pulados, cobertura menor, sensor que deixou
+#                 de rodar), também gravadas em regressoes.tsv
 #   --dry-run     só mostra o plano, sem executar
 #   --timeout     limite por sensor, em minutos (padrão: 30)
 #
@@ -25,6 +26,7 @@
 #   resultados.tsv, resumo.md e um .log por sensor (removidos pelo cleanup-workspace.sh).
 #   resultados.tsv: sensor, comando, resultado, tempo e métricas
 #   ("passando=N falhando=N pulados=N cobertura=N.N", só as encontradas).
+#   regressoes.tsv (só com --baseline e regressão): sensor e motivos; o list-workspaces.sh o lê.
 #
 # Cobertura de linhas em %: relatório XML/CSV do JaCoCo (no Gradle, habilite reports.xml),
 # linha TOTAL do pytest-cov e linha "All files" do jest/vitest (com cobertura ligada).
@@ -400,10 +402,12 @@ def load(path):
         if len(cols) < 4:
             continue
         metrics = dict(kv.split("=", 1) for kv in (cols[4].split() if len(cols) > 4 else []) if "=" in kv)
-        for key, word in (("passando", "passando"), ("falhando", "falhando")):
+        for key, word in (("passando", "passando"), ("falhando", "falhando"), ("pulados", "pulados")):
             m = re.search(r"(\d+) " + word, cols[2])
             if key not in metrics and m:
                 metrics[key] = m.group(1)
+        if "passando" in metrics:  # resumo de testes no texto sem "N pulados" = 0 pulados
+            metrics.setdefault("pulados", "0")
         rows[cols[0]] = {"ran": cols[1] != "—", "green": cols[2].startswith("verde"), "m": metrics}
     return rows
 
@@ -426,6 +430,8 @@ for name, b in base.items():
         notes.append(f"falhas {bm['falhando']} → {cm['falhando']}")
     if "passando" in bm and "passando" in cm and int(cm["passando"]) < int(bm["passando"]):
         notes.append(f"passando {bm['passando']} → {cm['passando']}")
+    if "pulados" in bm and "pulados" in cm and int(cm["pulados"]) > int(bm["pulados"]):
+        notes.append(f"pulados {bm['pulados']} → {cm['pulados']}")
     if "cobertura" in bm and "cobertura" in cm and float(cm["cobertura"]) < float(bm["cobertura"]) - 0.05:
         notes.append(f"cobertura {pct(bm['cobertura'])} → {pct(cm['cobertura'])}")
     elif "cobertura" in bm and "cobertura" not in cm and c["ran"]:
@@ -440,6 +446,9 @@ if [[ -n "$BASELINE_TSV" ]]; then
   while IFS=$'\t' read -r name why; do
     [[ -n "$name" ]] && REGRESSION["$name"]="$why"
   done < <(regressions "$BASELINE_TSV" "$TSV")
+fi
+if [[ ${#REGRESSION[@]} -gt 0 ]]; then
+  for name in "${!REGRESSION[@]}"; do printf '%s\t%s\n' "$name" "${REGRESSION[$name]}"; done > "$OUT_DIR/regressoes.tsv"
 fi
 regression_mark() { [[ -n "${REGRESSION[$1]:-}" ]] && printf ' ⚠️ **regressão** (%s)' "${REGRESSION[$1]}"; }
 

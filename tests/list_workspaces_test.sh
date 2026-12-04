@@ -103,3 +103,13 @@ test_ignora_a_pasta_de_resultados_dos_sensores() {
   list
   assert_contains "$output" "Nenhum workspace"
 }
+
+test_mostra_regressoes_da_ultima_execucao() {
+  setup_hub; new_worktree feat/g app-feat-g
+  local run="$WS/.sensors/app-feat-g/_raiz/20260103-000000"
+  mkdir -p "$run"
+  printf 'Testes\tpytest\tverde: 5 passando, 2 pulados\t1s\tpassando=5 falhando=0 pulados=2\n' > "$run/resultados.tsv"
+  printf 'Testes\tpulados 0 → 2\n' > "$run/regressoes.tsv"
+  list
+  assert_contains "$(row app-feat-g)" "verde 1/1, 1 regressão (20260103-000000)"
+}
