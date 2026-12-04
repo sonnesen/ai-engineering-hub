@@ -180,18 +180,32 @@ def parse_git(tokens, cwd):
     return tokens[i], tokens[i + 1:], directory
 
 
+def push_target(ref, directory):
+    """Branch remota que um refspec atualiza. `HEAD`/`@` sem `:` é a branch atual."""
+    ref = ref.removeprefix("+")
+    src, sep, dst = ref.partition(":")
+    if not sep:
+        dst = current_branch(directory) if src in ("HEAD", "@") else src
+    return dst.removeprefix("refs/heads/")
+
+
 def check_git_push(args, directory):
     for arg in args:
         if arg in ("--force", "-f") or (re.match(r"^-[a-zA-Z]*f[a-zA-Z]*$", arg) and not arg.startswith("--")):
             decide("deny",
                    "AGENTS.md §4: git push --force é proibido. Na sua própria branch, se indispensável, "
                    "use --force-with-lease.")
+    if "--mirror" in args:
+        decide("deny", "AGENTS.md §4: git push --mirror reescreve todas as refs do remoto (equivale a --force).")
+    if "--all" in args or "--branches" in args:
+        decide("ask", "AGENTS.md §4: git push --all envia todas as branches locais, inclusive a padrão. "
+                      "Envie só a branch de trabalho.")
     positional = [a for a in args if not a.startswith("-")]
     refspecs = positional[1:]  # o primeiro posicional é o remoto
     for ref in refspecs:
         if ref.startswith("+"):
             decide("deny", f"AGENTS.md §4: refspec forçado '{ref}' equivale a git push --force.")
-        target = ref.split(":")[-1].removeprefix("refs/heads/")
+        target = push_target(ref, directory)
         if target in PROTECTED_BRANCHES:
             decide("deny", f"AGENTS.md §4: push para '{target}' é proibido. Entregue por branch + PR.")
     if not refspecs:

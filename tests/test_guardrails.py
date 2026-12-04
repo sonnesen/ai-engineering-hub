@@ -154,6 +154,24 @@ class GuardrailsTest(unittest.TestCase):
     def test_push_head_para_master_e_negado(self):
         self.assertEqual(self.bash("git push origin HEAD:master"), "deny")
 
+    def test_push_de_head_estando_em_main_e_negado(self):
+        self.assertEqual(self.bash("git push origin HEAD", cwd=self.ws_main), "deny")
+
+    def test_push_de_arroba_estando_em_main_e_negado(self):
+        self.assertEqual(self.bash("git push -u origin @", cwd=self.ws_main), "deny")
+
+    def test_push_de_head_em_branch_de_trabalho_segue(self):
+        self.assertEqual(self.bash("git push -u origin HEAD", cwd=self.ws_feat), "segue")
+
+    def test_push_refs_heads_main_e_negado(self):
+        self.assertEqual(self.bash("git push origin HEAD:refs/heads/main", cwd=self.ws_feat), "deny")
+
+    def test_push_mirror_e_negado(self):
+        self.assertEqual(self.bash("git push --mirror origin", cwd=self.ws_feat), "deny")
+
+    def test_push_all_pede_confirmacao(self):
+        self.assertEqual(self.bash("git push --all origin", cwd=self.ws_feat), "ask")
+
     def test_push_sem_refspec_a_partir_de_main_e_negado(self):
         self.assertEqual(self.bash("git push", cwd=self.ws_main), "deny")
 
