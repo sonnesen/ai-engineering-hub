@@ -165,6 +165,21 @@ scripts/cleanup-workspace.sh bookstore refactor/order-service --force
 
 - Branches com `/` viram `-` no nome da pasta: `workspace/bookstore-refactor-order-service`.
 - `main`/`master` são recusadas como branch de trabalho.
+
+**O que o modo *worktree* muda no seu repositório local.** A worktree compartilha o `.git` do seu
+clone, então o `prepare-workspace.sh` mexe nele, mas **não** nos seus arquivos:
+
+| Não muda | Muda no `.git` do repositório local |
+|---|---|
+| Arquivos da pasta, inclusive alterações não commitadas | `git fetch origin --prune`: atualiza `origin/*` e **remove** referências de branches apagadas no remoto |
+| A branch em uso (o `HEAD` da sua pasta) | `origin/HEAD` é definido (`remote set-head --auto`) se estiver ausente |
+| O stash e as suas branches locais existentes | A branch de trabalho é criada (nova: sem upstream; já existente no remoto: rastreando `origin/<branch>`) |
+| | A worktree é registrada (aparece em `git worktree list` e em `.git/worktrees/`) |
+
+Consequências práticas: enquanto o workspace existir, a branch de trabalho não pode ser usada em outra
+worktree nem receber `git switch` na sua pasta; e, depois do cleanup, a branch continua no repositório
+local (apague com `git branch -d <branch>` quando o PR for mergeado). No modo *clone* nada fora de
+`workspace/` é alterado.
 - O cleanup de *worktree* preserva a branch no repositório local (pode haver PR aberto).
 - O cleanup **recusa** a remoção quando há trabalho que seria perdido, mesmo com `--yes`:
   - worktree: alterações não commitadas, inclusive arquivos novos;
