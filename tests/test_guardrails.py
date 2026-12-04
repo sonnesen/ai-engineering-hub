@@ -212,6 +212,37 @@ class GuardrailsTest(unittest.TestCase):
         # ws_feat tem main como padrão: develop é uma branch comum.
         self.assertEqual(self.bash("git push origin develop", cwd=self.ws_feat), "segue")
 
+    # --- git nos repositórios locais (§1) ---------------------------------
+    def test_git_de_escrita_em_repo_local_e_negado(self):
+        local = self.projects / "outro-repo"
+        for command in (f"git -C {local} reset --hard", f"git -C {local} checkout -b x",
+                        f"git -C {local} switch feat/x", f"git -C {local} stash",
+                        f"git -C {local} fetch origin", f"git -C {local} branch nova",
+                        f"git -C {local} branch -D velha", f"git -C {local} tag v1",
+                        f"git -C {local} config user.name x", f"git -C {local} worktree add ../w",
+                        f"cd {local} && git pull", f"git -C {local} remote add up u"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "deny")
+
+    def test_git_de_escrita_com_cwd_no_repo_local_e_negado(self):
+        self.assertEqual(self.bash("git restore .", cwd=self.projects / "outro-repo"), "deny")
+
+    def test_git_de_leitura_em_repo_local_segue(self):
+        local = self.projects / "outro-repo"
+        for command in (f"git -C {local} status -sb", f"git -C {local} log --oneline -5",
+                        f"git -C {local} diff HEAD~1", f"git -C {local} branch -a",
+                        f"git -C {local} branch --show-current", f"git -C {local} branch --list 'feat/*'",
+                        f"git -C {local} tag -l", f"git -C {local} remote -v",
+                        f"git -C {local} remote get-url origin", f"git -C {local} worktree list",
+                        f"git -C {local} stash list", f"git -C {local} config --get user.name",
+                        f"cd {local} && git rev-parse HEAD"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "segue")
+
+    def test_git_de_escrita_no_hub_e_em_workspace_segue(self):
+        self.assertEqual(self.bash("git switch -c feat/z && git add -A"), "segue")
+        self.assertEqual(self.bash("git fetch origin && git rebase origin/main", cwd=self.ws_feat), "segue")
+
     # --- ações irreversíveis ----------------------------------------------
     def test_gh_pr_merge_pede_confirmacao(self):
         self.assertEqual(self.bash("gh pr merge 12 --squash --delete-branch"), "ask")

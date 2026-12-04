@@ -20,6 +20,7 @@ Regras:
     - apagar branch remota (--delete, :branch)   -> pede confirmação
     - gh pr merge, gh release create/delete,
       gh repo delete/archive                     -> pede confirmação
+    - git que altera repositório de $LOCAL_REPOS_DIR (fora do Hub) -> nega (leitura segue)
   Branch protegida = main, master e a branch padrão do remoto (<remote>/HEAD, ex.: develop).
     - comandos que pulam testes                  -> pede confirmação
 
@@ -246,6 +247,64 @@ def check_git_push(args, directory):
             decide("deny", f"AGENTS.md §4: a branch atual é '{branch}'; push para ela é proibido.")
 
 
+# Subcomandos git que só leem o repositório (permitidos nos repositórios de $LOCAL_REPOS_DIR).
+GIT_READ_ONLY = {
+    "status", "log", "show", "diff", "blame", "grep", "shortlog", "describe", "whatchanged",
+    "ls-files", "ls-tree", "ls-remote", "rev-parse", "rev-list", "cat-file", "show-ref",
+    "for-each-ref", "merge-base", "name-rev", "check-ignore", "count-objects", "version", "help",
+}
+# Subcomandos que só leem quando a ação (primeiro argumento) é de leitura.
+GIT_READ_ONLY_ACTIONS = {
+    "remote": {"-v", "--verbose", "show", "get-url"},
+    "worktree": {"list"},
+    "stash": {"list", "show"},
+    "reflog": {"show"},
+}
+GIT_BARE_LISTS = {"remote", "reflog"}  # sem ação, listam (`git stash` sozinho é `stash push`)
+GIT_LIST_FLAGS = {"-l", "--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"}
+GIT_BRANCH_TAG_WRITE_FLAGS = {
+    "-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force",
+    "-u", "--set-upstream-to", "--unset-upstream", "--edit-description", "-a", "--annotate",
+    "-s", "--sign", "-F", "--file", "--track", "--no-track",
+}
+
+
+def git_is_read_only(sub, args):
+    if sub in GIT_READ_ONLY:
+        return True
+    if sub in GIT_READ_ONLY_ACTIONS:
+        if not args:
+            return sub in GIT_BARE_LISTS
+        return args[0] in GIT_READ_ONLY_ACTIONS[sub]
+    if sub in ("branch", "tag"):
+        flags = {a.split("=", 1)[0] for a in args if a.startswith("-")}
+        if sub == "branch":
+            flags.discard("-a")  # em branch, -a é --all (listar); em tag, é --annotate
+            if "--show-current" in flags:
+                return True
+        if flags & GIT_BRANCH_TAG_WRITE_FLAGS:
+            return False
+        has_positional = any(not a.startswith("-") for a in args)
+        return not has_positional or bool(flags & GIT_LIST_FLAGS)
+    if sub == "config":
+        return any(a in ("-l", "--list", "--get", "--get-all", "--get-regexp") for a in args)
+    return False
+
+
+def is_local_repo(directory):
+    """Diretório em $LOCAL_REPOS_DIR, fora do Hub (e, portanto, de workspace/)."""
+    path = os.path.realpath(directory)
+    return is_inside(path, load_local_repos_dir()) and not is_inside(path, HUB_ROOT)
+
+
+def check_local_repo_git(sub, args, directory):
+    if is_local_repo(directory) and not git_is_read_only(sub, args):
+        decide("deny",
+               f"AGENTS.md §1: 'git {sub}' alteraria o repositório local {os.path.realpath(directory)}. "
+               f"Trabalhe numa worktree em workspace/ (scripts/prepare-workspace.sh <repo> <branch>); "
+               f"nos repositórios locais só comandos de leitura (status, log, diff...) são permitidos.")
+
+
 # gh <grupo> <ação> irreversíveis ou externos (AGENTS.md §4: exigem confirmação do usuário).
 GH_IRREVERSIBLE = {
     ("pr", "merge"): "merge de PR",
@@ -302,6 +361,7 @@ def check_bash(tool_input, cwd):
         if not parsed:
             continue
         sub, args, directory = parsed
+        check_local_repo_git(sub, args, directory)
         if sub == "push":
             check_git_push(args, directory)
         elif sub == "commit":
