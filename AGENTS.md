@@ -61,6 +61,7 @@ Depois, leia **o** workflow da tarefa em `workflows/`:
 | Melhorar estrutura sem mudar comportamento | `workflows/refactor-legacy.md`  |
 | Atualizar dependências/framework         | `workflows/dependency-upgrade.md` |
 | Diagnosticar um repositório (só leitura) | `workflows/repo-audit.md`         |
+| Configurar CI (só com pedido explícito)  | `workflows/ci-setup.md`           |
 
 Tarefa que mistura tipos (ex.: corrigir um bug e refatorar) → um workflow por vez, em PRs separados
 quando possível. Não carregue guias irrelevantes.
