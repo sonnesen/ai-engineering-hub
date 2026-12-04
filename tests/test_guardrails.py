@@ -99,6 +99,26 @@ class GuardrailsTest(unittest.TestCase):
         decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
         self.assertEqual(decision, "deny")
 
+    def test_local_repos_dir_lido_do_env_com_export_aspas_e_comentario(self):
+        # .env no formato que o prepare-workspace.sh também aceita.
+        (self.hub / ".env").write_text(
+            "# config\n"
+            f"export LOCAL_REPOS_DIR='{self.projects / 'outro-repo'}'  # comentário\n")
+        event = {"tool_name": "Write", "cwd": str(self.hub),
+                 "tool_input": {"file_path": str(self.projects / "outro-repo" / "x.md")}}
+        env = {k: v for k, v in os.environ.items() if k != "LOCAL_REPOS_DIR"}
+        env.update(GIT_ENV, CLAUDE_PROJECT_DIR=str(self.hub), HOME=str(self.home))
+        result = subprocess.run(["python3", str(HOOK)], input=json.dumps(event),
+                                capture_output=True, text=True, env=env, timeout=30)
+        decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
+        self.assertEqual(decision, "deny")
+        # Com o .env apontando para outro-repo, um repo irmão fora dele só pede confirmação.
+        event["tool_input"]["file_path"] = str(self.projects / "repo-feat" / "x.md")
+        result = subprocess.run(["python3", str(HOOK)], input=json.dumps(event),
+                                capture_output=True, text=True, env=env, timeout=30)
+        decision = json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
+        self.assertEqual(decision, "ask")
+
     def test_escrita_em_home_claude_segue(self):
         self.assertEqual(self.write(self.home / ".claude" / "plans" / "p.md"), "segue")
 

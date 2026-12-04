@@ -90,3 +90,61 @@ test_ambiente_sobrepoe_o_env_do_hub() {
   printf 'GITHUB_OWNER=do-arquivo\n' > "$FAKE_HUB/.env"
   VAR=GITHUB_OWNER; assert_eq "do-ambiente" "$(help_value GITHUB_OWNER=do-ambiente)"
 }
+
+# --- Leitura do .env: formatos aceitos e avisos ------------------------------
+test_env_aceita_export_aspas_simples_e_espacos() {
+  fake_hub
+  cat > "$FAKE_HUB/.env" <<'ENV'
+export LOCAL_REPOS_DIR='/srv/com espaco'
+  GITHUB_OWNER = minha-org
+ENV
+  VAR=LOCAL_REPOS_DIR; assert_eq "/srv/com espaco" "$(help_value)"
+  VAR=GITHUB_OWNER;    assert_eq "minha-org" "$(help_value)"
+}
+
+test_env_ignora_comentarios_e_comentario_no_fim_da_linha() {
+  fake_hub
+  cat > "$FAKE_HUB/.env" <<'ENV'
+# comentário
+   # comentário indentado
+
+GITHUB_OWNER=minha-org   # dono no GitHub
+LOCAL_REPOS_DIR="/srv/repos # não é comentário dentro de aspas"
+ENV
+  VAR=GITHUB_OWNER;    assert_eq "minha-org" "$(help_value)"
+  VAR=LOCAL_REPOS_DIR; assert_eq "/srv/repos # não é comentário dentro de aspas" "$(help_value)"
+}
+
+test_env_aceita_aspas_seguidas_de_comentario() {
+  fake_hub
+  printf "GITHUB_OWNER='minha-org'   # entre aspas simples\nLOCAL_REPOS_DIR=\"/srv/repos\" # duplas\n" > "$FAKE_HUB/.env"
+  VAR=GITHUB_OWNER;    assert_eq "minha-org" "$(help_value)"
+  VAR=LOCAL_REPOS_DIR; assert_eq "/srv/repos" "$(help_value)"
+}
+
+test_env_expande_til_para_home() {
+  fake_hub
+  printf 'LOCAL_REPOS_DIR=~/projetos\n' > "$FAKE_HUB/.env"
+  VAR=LOCAL_REPOS_DIR; assert_eq "/home/fulano/projetos" "$(help_value HOME=/home/fulano)"
+}
+
+test_env_aceita_fim_de_linha_crlf() {
+  fake_hub
+  printf 'GITHUB_OWNER=minha-org\r\n' > "$FAKE_HUB/.env"
+  VAR=GITHUB_OWNER; assert_eq "minha-org" "$(help_value)"
+}
+
+test_env_ultima_ocorrencia_vale() {
+  fake_hub
+  printf 'GITHUB_OWNER=primeira\nGITHUB_OWNER=segunda\n' > "$FAKE_HUB/.env"
+  VAR=GITHUB_OWNER; assert_eq "segunda" "$(help_value)"
+}
+
+test_env_avisa_chave_desconhecida_e_linha_invalida() {
+  fake_hub
+  printf 'GITHUB_OWNR=erro-de-digitacao\nisto nao e uma atribuicao\n' > "$FAKE_HUB/.env"
+  run env -u LOCAL_REPOS_DIR -u GITHUB_OWNER "$FAKE_HUB/scripts/prepare-workspace.sh" --help
+  assert_eq 0 "$status"
+  assert_contains "$output" "linha 1: chave desconhecida 'GITHUB_OWNR'"
+  assert_contains "$output" "linha 2 ignorada"
+}
