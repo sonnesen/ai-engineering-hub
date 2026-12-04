@@ -47,6 +47,7 @@ files=("$@")
 
 passed=0 failed=0 failures=()
 for file in "${files[@]}"; do
+  file="$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"  # cada teste roda em outro diretório
   printf '%s\n' "$(basename "$file")"
   mapfile -t names < <(bash -c "source '$file'; declare -F" | awk '$3 ~ /^test_/ {print $3}')
   for name in "${names[@]}"; do

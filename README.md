@@ -23,6 +23,7 @@ Ciclo de toda tarefa: **Descoberta → Rede de segurança (testes de caracteriza
 ai-engineering-hub/
 ├── AGENTS.md                 # constituição mestre (lida por qualquer agente)
 ├── CLAUDE.md -> AGENTS.md    # symlink para o Claude Code
+├── .env.example              # modelo de configuração local (copie para .env)
 ├── .claude/
 │   ├── settings.json         # registra o hook de guardrails
 │   └── hooks/guardrails.py   # impõe isolamento e regras de git/testes
@@ -125,18 +126,23 @@ Limitações:
 
 | Variável | Padrão | Descrição |
 |---|---|---|
-| `LOCAL_REPOS_DIR` | `/home/sonne/projects` | Onde ficam seus clones locais. Se o repo existir aqui, o Hub cria uma *worktree* a partir dele. |
-| `GITHUB_OWNER` | `sonnesen` | Usuário/organização usado no fallback `gh repo clone <owner>/<repo>`. |
+| `LOCAL_REPOS_DIR` | a pasta que contém o Hub | Onde ficam seus clones locais. Se o repo existir aqui, o Hub cria uma *worktree* a partir dele. Também define quais pastas o hook de guardrails protege. |
+| `GITHUB_OWNER` | o dono do remoto `origin` do Hub | Usuário/organização usado no fallback `gh repo clone <owner>/<repo>`. |
+
+Com o Hub clonado ao lado dos seus repositórios (ex.: `~/projects/ai-engineering-hub`, a partir de
+`github.com/<seu-usuario>/ai-engineering-hub`), os padrões já servem e nenhuma configuração é necessária.
+Sem `GITHUB_OWNER` definido nem `origin` no GitHub, o clone sob demanda para com uma mensagem pedindo o valor.
 
 Formas de sobrescrever (ordem de precedência):
 
 1. Variável de ambiente: `GITHUB_OWNER=minha-org scripts/prepare-workspace.sh repo branch`
-2. Arquivo `.env` na raiz do Hub (ignorado pelo git):
-   ```dotenv
-   LOCAL_REPOS_DIR=/home/sonne/projects
-   GITHUB_OWNER=sonnesen
+2. Arquivo `.env` na raiz do Hub (ignorado pelo git), criado a partir do modelo:
+   ```bash
+   cp .env.example .env   # e ajuste os valores
    ```
-3. Valores padrão dos scripts.
+3. Valores padrão (acima).
+
+Para conferir os valores em uso: `scripts/prepare-workspace.sh --help`.
 
 ## Uso dos scripts
 
