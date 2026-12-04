@@ -19,6 +19,7 @@ Regras:
     - git push para branch protegida             -> nega (HEAD/@ resolvidos para a branch atual)
     - git commit em branch protegida             -> nega
     - apagar branch remota (--delete, :branch)   -> pede confirmação
+    - scripts/cleanup-workspace.sh --force         -> pede confirmação (mesmo no allowlist)
     - gh pr merge, gh release create/delete,
       gh repo delete/archive                     -> pede confirmação
     - git que altera repositório de $LOCAL_REPOS_DIR (fora do Hub) -> nega (leitura segue)
@@ -499,6 +500,15 @@ def check_gh(tokens):
                       f"exige confirmação do usuário.")
 
 
+def check_cleanup_force(tokens):
+    """cleanup-workspace.sh --force descarta trabalho pendente (AGENTS.md §1): sempre confirmar,
+    mesmo com o script no allowlist de .claude/settings.json."""
+    tokens = strip_env_assignments(tokens)
+    if tokens and os.path.basename(tokens[0]) == "cleanup-workspace.sh" and "--force" in tokens:
+        decide("ask", "AGENTS.md §1: cleanup-workspace.sh --force DESCARTA trabalho pendente (alterações, "
+                      "commits não enviados, stash) e exige confirmação do usuário.")
+
+
 def gradle_skipped_task(tokens):
     """Retorna a task de teste excluída (-x/--exclude-task) num comando gradle/gradlew, se houver."""
     if not tokens or os.path.basename(tokens[0]) not in ("gradle", "gradlew"):
@@ -542,6 +552,7 @@ def check_bash(tool_input, cwd):
             directory = os.path.join(directory, os.path.expanduser(tokens[1]))
             continue
         check_gh(tokens)
+        check_cleanup_force(tokens)
         check_bash_writes(tokens, directory)
         skipped = gradle_skipped_task(tokens) or skipped_by_test_runner(tokens)
         if skipped:

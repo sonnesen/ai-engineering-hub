@@ -349,6 +349,16 @@ class GuardrailsTest(unittest.TestCase):
     def test_apagar_branch_padrao_e_negado(self):
         self.assertEqual(self.bash("git push origin --delete main", cwd=self.ws_feat), "deny")
 
+    def test_cleanup_force_pede_confirmacao(self):
+        for command in ("scripts/cleanup-workspace.sh app feat/x --force",
+                        "scripts/cleanup-workspace.sh workspace/app-feat-x --yes --force",
+                        f"{self.hub}/scripts/cleanup-workspace.sh app feat/x --force"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "ask")
+
+    def test_cleanup_sem_force_segue(self):
+        self.assertEqual(self.bash("scripts/cleanup-workspace.sh app feat/x --yes"), "segue")
+
     # --- pular testes -------------------------------------------------------
     def test_maven_sem_pular_testes_segue(self):
         self.assertEqual(self.bash("./mvnw clean verify"), "segue")
