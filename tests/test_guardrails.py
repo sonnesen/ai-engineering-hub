@@ -21,10 +21,14 @@ GIT_ENV = {
 }
 
 
-def git_init(path, branch):
+def git_init(path, branch, default_branch=None):
+    """Cria um repositório na branch dada; com default_branch, origin/HEAD aponta para ela."""
     path.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["git", "init", "-q", "-b", branch, str(path)], check=True,
-                   env={**os.environ, **GIT_ENV})
+    env = {**os.environ, **GIT_ENV}
+    subprocess.run(["git", "init", "-q", "-b", branch, str(path)], check=True, env=env)
+    if default_branch:
+        subprocess.run(["git", "-C", str(path), "symbolic-ref", "refs/remotes/origin/HEAD",
+                        f"refs/remotes/origin/{default_branch}"], check=True, env=env)
 
 
 class GuardrailsTest(unittest.TestCase):
@@ -41,7 +45,9 @@ class GuardrailsTest(unittest.TestCase):
         self.ws_main = self.hub / "workspace" / "repo-main"
         self.ws_feat = self.hub / "workspace" / "repo-feat"
         git_init(self.ws_main, "main")
-        git_init(self.ws_feat, "feat/x")
+        git_init(self.ws_feat, "feat/x", default_branch="main")
+        self.ws_develop = self.hub / "workspace" / "repo-develop"  # branch padrão: develop
+        git_init(self.ws_develop, "develop", default_branch="develop")
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -189,6 +195,22 @@ class GuardrailsTest(unittest.TestCase):
 
     def test_texto_com_git_push_force_em_echo_segue(self):
         self.assertEqual(self.bash('echo "git push --force"'), "segue")
+
+    def test_commit_na_branch_padrao_develop_e_negado(self):
+        self.assertEqual(self.bash("git commit -m x", cwd=self.ws_develop), "deny")
+
+    def test_push_sem_refspec_na_branch_padrao_develop_e_negado(self):
+        self.assertEqual(self.bash("git push", cwd=self.ws_develop), "deny")
+
+    def test_push_para_a_branch_padrao_develop_e_negado(self):
+        subprocess.run(["git", "-C", str(self.ws_develop), "switch", "-q", "-c", "feat/y"], check=True,
+                       env={**os.environ, **GIT_ENV})
+        self.assertEqual(self.bash("git push origin HEAD:develop", cwd=self.ws_develop), "deny")
+        self.assertEqual(self.bash("git push -u origin HEAD", cwd=self.ws_develop), "segue")
+
+    def test_develop_sem_ser_padrao_segue(self):
+        # ws_feat tem main como padrão: develop é uma branch comum.
+        self.assertEqual(self.bash("git push origin develop", cwd=self.ws_feat), "segue")
 
     # --- pular testes -------------------------------------------------------
     def test_maven_sem_pular_testes_segue(self):

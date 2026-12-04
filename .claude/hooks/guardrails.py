@@ -8,14 +8,16 @@ Sem regra aplicável, não imprime nada e a ferramenta segue o fluxo normal.
 Regras:
   Escrita de arquivos (Edit/Write/MultiEdit/NotebookEdit) — AGENTS.md §1 e §6
     - dentro de workspace/                       -> segue
-    - dentro do Hub, fora de workspace/          -> nega se o Hub estiver em main/master
+    - dentro do Hub, fora de workspace/          -> nega se o Hub estiver na branch protegida
     - outro repositório de $LOCAL_REPOS_DIR      -> nega
     - ~/.claude/ e scratchpad /tmp/claude-*      -> segue
     - qualquer outro caminho                     -> pede confirmação
   Bash — AGENTS.md §4
-    - git push --force / -f / +refspec           -> nega (--force-with-lease é permitido)
-    - git push para main/master                  -> nega
-    - git commit em main/master                  -> nega
+    - git push --force / -f / +refspec / --mirror -> nega (--force-with-lease é permitido)
+    - git push --all                             -> pede confirmação
+    - git push para branch protegida             -> nega (HEAD/@ resolvidos para a branch atual)
+    - git commit em branch protegida             -> nega
+  Branch protegida = main, master e a branch padrão do remoto (<remote>/HEAD, ex.: develop).
     - comandos que pulam testes                  -> pede confirmação
 
 Limitação: escrita feita por comandos Bash (sed -i, >, tee...) não é coberta.
@@ -95,6 +97,21 @@ def current_branch(directory):
         return ""
 
 
+def protected_branches(directory, remote="origin"):
+    """main, master e a branch padrão do remoto (para onde <remote>/HEAD aponta, ex.: develop)."""
+    protected = set(PROTECTED_BRANCHES)
+    try:
+        out = subprocess.run(
+            ["git", "-C", directory, "symbolic-ref", "--quiet", "--short", f"refs/remotes/{remote}/HEAD"],
+            capture_output=True, text=True, timeout=5,
+        )
+        if out.returncode == 0 and out.stdout.strip():
+            protected.add(out.stdout.strip().removeprefix(f"{remote}/"))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return protected
+
+
 FINDINGS = []  # (decisão, motivo); "deny" prevalece sobre "ask"
 
 
@@ -128,7 +145,7 @@ def check_file_write(tool_input, cwd):
         return
     if is_inside(path, HUB_ROOT):
         branch = current_branch(HUB_ROOT)
-        if branch in PROTECTED_BRANCHES:
+        if branch in protected_branches(HUB_ROOT):
             decide("deny",
                    f"AGENTS.md §6: o Hub está na branch '{branch}'. Crie uma branch "
                    f"(ex.: git switch -c docs/<descricao>) antes de editar {path}.")
@@ -202,15 +219,17 @@ def check_git_push(args, directory):
                       "Envie só a branch de trabalho.")
     positional = [a for a in args if not a.startswith("-")]
     refspecs = positional[1:]  # o primeiro posicional é o remoto
+    protected = protected_branches(directory, positional[0] if positional else "origin")
     for ref in refspecs:
         if ref.startswith("+"):
             decide("deny", f"AGENTS.md §4: refspec forçado '{ref}' equivale a git push --force.")
         target = push_target(ref, directory)
-        if target in PROTECTED_BRANCHES:
-            decide("deny", f"AGENTS.md §4: push para '{target}' é proibido. Entregue por branch + PR.")
+        if target in protected:
+            decide("deny", f"AGENTS.md §4: push para '{target}' (branch protegida/padrão) é proibido. "
+                           f"Entregue por branch + PR.")
     if not refspecs:
         branch = current_branch(directory)
-        if branch in PROTECTED_BRANCHES:
+        if branch in protected:
             decide("deny", f"AGENTS.md §4: a branch atual é '{branch}'; push para ela é proibido.")
 
 
@@ -253,9 +272,9 @@ def check_bash(tool_input, cwd):
             check_git_push(args, directory)
         elif sub == "commit":
             branch = current_branch(directory)
-            if branch in PROTECTED_BRANCHES:
+            if branch in protected_branches(directory):
                 decide("deny",
-                       f"AGENTS.md §4/§6: commit em '{branch}' é proibido. Crie uma branch antes "
+                       f"AGENTS.md §4/§6: commit em '{branch}' (branch protegida/padrão) é proibido. Crie uma branch antes "
                        f"(git switch -c <tipo>/<descricao>).")
 
     match = MAVEN_SKIP_TESTS.search(command)
