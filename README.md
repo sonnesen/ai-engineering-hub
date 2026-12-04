@@ -136,16 +136,18 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | Escrita em `workspace/` | permitida | §1 |
 | Escrita em `workspace/` que **acrescenta** marcador que desliga sensor (`@Disabled`, `@Ignore`, `@pytest.mark.skip`/`xfail`, `# type: ignore`, `# noqa`, `it.skip`/`.only`, `xit`, `eslint-disable`, `@ts-ignore`, `istanbul ignore`, `NOSONAR`, `<skipTests>true`, `ignoreFailures = true`...) | pede confirmação | §4 |
 | Escrita em arquivo do Hub com o Hub numa branch protegida | **negada** | §6 |
+| Escrita (Edit/Write ou via Bash) no próprio hook (`.claude/hooks/`) ou em `.claude/settings*.json` do Hub: a mudança vale na hora | pede confirmação | §4 |
 | Escrita em outro repositório de `$LOCAL_REPOS_DIR` | **negada** | §1 |
 | Escrita em `~/.claude/` ou no scratchpad `/tmp/claude-*` | permitida | — |
 | Escrita em qualquer outro caminho | pede confirmação | §1 |
-| `git` que altera um repositório de `$LOCAL_REPOS_DIR` fora do Hub (via `-C`, `cd` ou pasta atual) | **negada** | §1 |
+| `git` que altera um repositório de `$LOCAL_REPOS_DIR` fora do Hub (via `-C`, `cd`, pasta atual, `--git-dir`/`--work-tree` ou `GIT_DIR`/`GIT_WORK_TREE`, inclusive com `export`/`env`) | **negada** | §1 |
 | Escrita via Bash nesses repositórios (`>`, `>>`, `tee`, `rm`, `mv`, `cp`, `ln`, `touch`, `mkdir`, `chmod`, `sed -i`, `perl -i`, `dd of=`) | **negada** | §1 |
 | `git` só de leitura nesses repositórios (`status`, `log`, `diff`, `show`, `branch -a`, `remote -v`, `worktree list`...) | permitida | §1 |
 | `git push --force`, `-f`, refspec `+branch` ou `--mirror` (`--force-with-lease` é permitido) | **negada** | §4 |
 | `git push` para branch protegida (explícito, `HEAD`/`@` ou sem refspec a partir dela) | **negada** | §4 |
 | `git push --all` | pede confirmação | §4 |
 | `git commit` em branch protegida | **negada** | §4/§6 |
+| `git commit` (inclusive `-a`) que levaria segredos: arquivos `.env*` (exceto `.env.example`/`.sample`/`.template`), `*.pem`, `*.key`, `id_rsa`..., `credentials.json`, `.npmrc`; ou conteúdo adicionado com chave privada, chave AWS, token do GitHub/Slack, `sk-...` ou chave do Google. O motivo cita o arquivo e o tipo, nunca o valor | **negada** | §4 |
 | Apagar branch remota (`git push --delete`, `-d` ou `:branch`) | pede confirmação | §4 |
 | `gh pr merge`, `gh release create/delete`, `gh repo delete/archive` | pede confirmação | §4 |
 | `scripts/cleanup-workspace.sh --force` (descarta trabalho pendente), mesmo no allowlist abaixo | pede confirmação | §1 |
