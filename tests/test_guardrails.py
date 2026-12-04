@@ -6,6 +6,7 @@ Cada teste envia um evento PreToolUse ao script (como o Claude Code faz) e confe
 decisão: "segue" (sem saída), "deny" ou "ask". O ambiente é isolado: um Hub e uma pasta
 $LOCAL_REPOS_DIR temporários, e HOME temporário.
 """
+import importlib.util
 import json
 import os
 import shutil
@@ -18,6 +19,7 @@ from pathlib import Path
 # barraria os commits do Hub que tocam estas linhas.
 FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
 FAKE_PRIVATE_KEY_HEADER = "-----BEGIN OPENSSH " + "PRIVATE KEY-----"
+HAS_TOMLLIB = importlib.util.find_spec("tomllib") is not None  # Python >= 3.11
 HOOK = Path(__file__).resolve().parent.parent / ".claude" / "hooks" / "guardrails.py"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.com",
@@ -489,7 +491,9 @@ class GuardrailsTest(unittest.TestCase):
         for name, before, after, dep in casos:
             with self.subTest(name=name, dep=dep):
                 decision = self.manifest(name, before, after)
-                self.assertEqual(decision, "ask")
+                # Sem tomllib (Python < 3.11), arquivos TOML não são verificados (limitação do README).
+                esperado = "segue" if name.endswith(".toml") and not HAS_TOMLLIB else "ask"
+                self.assertEqual(decision, esperado)
 
     def test_trocar_versao_ou_editar_outra_parte_do_manifesto_segue(self):
         casos = [
