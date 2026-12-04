@@ -140,11 +140,19 @@ scripts/prepare-workspace.sh bookstore refactor/order-service
 # Remove o workspace (pede confirmação; use --yes para pular)
 scripts/cleanup-workspace.sh bookstore refactor/order-service
 scripts/cleanup-workspace.sh workspace/bookstore-refactor-order-service --yes
+
+# Descarta de propósito trabalho pendente (alterações, commits não enviados, stash)
+scripts/cleanup-workspace.sh bookstore refactor/order-service --force
 ```
 
 - Branches com `/` viram `-` no nome da pasta: `workspace/bookstore-refactor-order-service`.
 - `main`/`master` são recusadas como branch de trabalho.
-- O cleanup de *worktree* preserva a branch (pode haver PR aberto); o de clone avisa sobre commits não enviados.
+- O cleanup de *worktree* preserva a branch no repositório local (pode haver PR aberto).
+- O cleanup **recusa** a remoção quando há trabalho que seria perdido, mesmo com `--yes`:
+  - worktree: alterações não commitadas, inclusive arquivos novos;
+  - clone: alterações não commitadas, commits que não estão em nenhum remoto e entradas de stash.
+
+  Salve o trabalho (commit + push) ou use `--force` para descartá-lo. O `--yes` só pula a confirmação.
 
 ## Exemplos de prompts
 

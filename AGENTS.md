@@ -16,6 +16,8 @@ carregue os demais guias **somente quando necessários** (contexto progressivo).
   - Não existe → `gh repo clone $GITHUB_OWNER/<repo>` para `workspace/<repo>-<branch>`.
 - Todo comando de build, teste e git roda **dentro** de `workspace/<repo>-<branch>`.
 - Ao terminar (PR aberto ou tarefa abortada): `scripts/cleanup-workspace.sh <repo> <branch>`.
+  Se ele recusar por trabalho pendente, reporte o que ficou pendente; **nunca** use `--force`
+  sem confirmação do usuário.
 
 ## 2. Detecção de stack e carregamento sob demanda
 

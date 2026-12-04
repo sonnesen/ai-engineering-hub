@@ -3,17 +3,21 @@
 # cleanup-workspace.sh — remove com segurança um workspace criado por
 # prepare-workspace.sh.
 #
-#   - Worktree  (workspace/<x>/.git é ARQUIVO): `git worktree remove --force`
+#   - Worktree  (workspace/<x>/.git é ARQUIVO): `git worktree remove`
 #     + `git worktree prune` no repositório principal. A branch é preservada
 #     (pode haver PR aberto).
-#   - Clone     (workspace/<x>/.git é DIRETÓRIO): remove a pasta, avisando
-#     antes se houver commits não enviados ao remoto.
+#   - Clone     (workspace/<x>/.git é DIRETÓRIO): remove a pasta.
+#
+# Trabalho pendente RECUSA a remoção (mesmo com --yes), a menos que --force:
+#   - worktree: alterações não commitadas (inclui arquivos novos);
+#   - clone: alterações não commitadas, commits não enviados a nenhum remoto
+#     e entradas de stash (tudo isso se perde com a pasta).
 #
 # Só remove caminhos que estejam estritamente dentro de <hub>/workspace/.
 #
 # Uso:
-#   scripts/cleanup-workspace.sh <nome-do-repo> <nome-da-branch> [--yes]
-#   scripts/cleanup-workspace.sh <caminho-do-workspace>         [--yes]
+#   scripts/cleanup-workspace.sh <nome-do-repo> <nome-da-branch> [--yes] [--force]
+#   scripts/cleanup-workspace.sh <caminho-do-workspace>         [--yes] [--force]
 # =============================================================================
 set -euo pipefail
 
@@ -30,16 +34,20 @@ Uso:
   $(basename "$0") <nome-do-repo> <nome-da-branch> [--yes]
   $(basename "$0") <caminho-do-workspace> [--yes]
 
-  --yes, -y   Não pede confirmação.
+  --yes, -y   Não pede confirmação (não autoriza perder trabalho pendente).
+  --force     Remove mesmo com trabalho pendente (alterações não commitadas,
+              commits não enviados, stash). O trabalho é DESCARTADO.
 EOF
 }
 
 # --- Argumentos --------------------------------------------------------------
 ASSUME_YES=false
+FORCE=false
 ARGS=()
 for arg in "$@"; do
   case "$arg" in
     -y|--yes) ASSUME_YES=true ;;
+    --force) FORCE=true ;;
     -h|--help) usage; exit 0 ;;
     *) ARGS+=("$arg") ;;
   esac
@@ -73,6 +81,47 @@ confirm() {
   [[ "$answer" =~ ^[sSyY]$ ]]
 }
 
+# Trabalho que seria perdido; cada item é um bloco de texto para o relatório.
+PENDING=()
+
+pending_add() {  # <título> <detalhes>
+  local details
+  details="$(printf '%s\n' "$2" | head -n 20)"
+  [[ "$(printf '%s\n' "$2" | wc -l)" -gt 20 ]] && details+=$'\n  ...'
+  PENDING+=("$1:"$'\n'"$(printf '%s\n' "$details" | sed 's/^/    /')")
+}
+
+check_uncommitted() {
+  local status
+  status="$(git -C "$1" status --porcelain)"
+  [[ -z "$status" ]] || pending_add "Alterações não commitadas (inclui arquivos novos)" "$status"
+}
+
+# Só para clone: commits de qualquer branch local (ou HEAD destacado) que não
+# estão em nenhum remoto, e entradas de stash.
+check_clone_only() {
+  local unpushed stash head=()
+  git -C "$1" rev-parse --verify --quiet HEAD >/dev/null && head=(HEAD)  # repo sem commits não tem HEAD
+  unpushed="$(git -C "$1" log --oneline --branches ${head[@]+"${head[@]}"} --not --remotes)"
+  [[ -z "$unpushed" ]] || pending_add "Commits não enviados a nenhum remoto" "$unpushed"
+  stash="$(git -C "$1" stash list)"
+  [[ -z "$stash" ]] || pending_add "Entradas de stash" "$stash"
+}
+
+# Recusa (ou, com --force, avisa) se houver trabalho pendente.
+guard_pending() {
+  [[ ${#PENDING[@]} -eq 0 ]] && return 0
+  local item
+  for item in "${PENDING[@]}"; do
+    printf '  %s\n' "$item" >&2
+  done
+  if ! $FORCE; then
+    die "Há trabalho pendente que seria perdido; nada foi removido.
+       Salve-o (commit + push) ou, para descartá-lo de propósito, repita com --force."
+  fi
+  warn "--force: o trabalho pendente acima será DESCARTADO."
+}
+
 # --- Worktree ----------------------------------------------------------------
 if [[ -f "$TARGET_REAL/.git" ]]; then
   COMMON_DIR="$(git -C "$TARGET_REAL" rev-parse --path-format=absolute --git-common-dir)"
@@ -83,9 +132,8 @@ if [[ -f "$TARGET_REAL/.git" ]]; then
   log "Repositório principal: $MAIN_REPO"
   log "Branch: ${BRANCH:-<detached>}"
 
-  if [[ -n "$(git -C "$TARGET_REAL" status --porcelain)" ]]; then
-    warn "Há alterações NÃO commitadas nesta worktree; elas serão perdidas."
-  fi
+  check_uncommitted "$TARGET_REAL"
+  guard_pending
 
   confirm "Remover worktree '$TARGET_REAL'?" || { log "Cancelado."; exit 0; }
 
@@ -100,18 +148,9 @@ fi
 if [[ -d "$TARGET_REAL/.git" ]]; then
   log "Tipo: clone temporário"
 
-  if [[ -n "$(git -C "$TARGET_REAL" status --porcelain)" ]]; then
-    warn "Há alterações NÃO commitadas neste clone; elas serão perdidas."
-  fi
-  if git -C "$TARGET_REAL" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
-    UNPUSHED="$(git -C "$TARGET_REAL" log --oneline '@{u}..' || true)"
-    if [[ -n "$UNPUSHED" ]]; then
-      warn "Commits NÃO enviados ao remoto:"
-      printf '%s\n' "$UNPUSHED" >&2
-    fi
-  else
-    warn "A branch atual não possui upstream; commits locais podem não ter sido enviados."
-  fi
+  check_uncommitted "$TARGET_REAL"
+  check_clone_only "$TARGET_REAL"
+  guard_pending
 
   confirm "Remover clone '$TARGET_REAL'?" || { log "Cancelado."; exit 0; }
 
