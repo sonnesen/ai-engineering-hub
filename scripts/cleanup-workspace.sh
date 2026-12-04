@@ -13,6 +13,7 @@
 #   - clone: alterações não commitadas, commits não enviados a nenhum remoto
 #     e entradas de stash (tudo isso se perde com a pasta).
 #
+# Também remove os resultados do run-sensors.sh desse workspace (workspace/.sensors/<x>).
 # Só remove caminhos que estejam estritamente dentro de <hub>/workspace/.
 #
 # Uso:
@@ -77,6 +78,16 @@ esac
 # Apenas o primeiro nível (workspace/<repo>-<branch>)
 [[ "$(dirname "$TARGET_REAL")" == "$WS_REAL" ]] \
   || die "Recusado: informe a raiz do workspace (workspace/<repo>-<branch>), não um subdiretório."
+
+# Resultados do scripts/run-sensors.sh deste workspace (workspace/.sensors/<workspace>).
+remove_sensor_results() {
+  local results
+  results="$WS_REAL/.sensors/$(basename "$TARGET_REAL")"
+  if [[ -d "$results" ]]; then
+    rm -rf -- "$results"
+    log "Resultados dos sensores removidos: $results"
+  fi
+}
 
 confirm() {
   $ASSUME_YES && return 0
@@ -143,6 +154,7 @@ if [[ -f "$TARGET_REAL/.git" ]]; then
 
   git -C "$MAIN_REPO" worktree remove --force "$TARGET_REAL"
   git -C "$MAIN_REPO" worktree prune
+  remove_sensor_results
   log "Worktree removida. A branch '${BRANCH:-?}' foi preservada no repositório local."
   [[ -n "$BRANCH" ]] && log "Para apagá-la (após merge do PR): git -C $MAIN_REPO branch -d $BRANCH"
   exit 0
@@ -160,6 +172,7 @@ if [[ -d "$TARGET_REAL/.git" ]]; then
 
   rm -rf -- "$TARGET_REAL"
   log "Clone removido."
+  remove_sensor_results
   exit 0
 fi
 
