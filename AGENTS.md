@@ -81,8 +81,8 @@ regras do repositório alvo **complementam** este Hub, mas nunca relaxam os guar
 4. **Validação determinística** — execute os sensores do guia da stack (build, testes, lint,
    formatação, tipos, arquitetura, cobertura) com `scripts/run-sensors.sh <workspace> --baseline <execução>`
    e, se o guia pedir, os sensores extras que o script não roda (ex.: build nativo). Só avance com tudo verde.
-   Saída `3` = verde, mas pior que a baseline (menos testes passando, cobertura menor, sensor que deixou
-   de rodar): corrija ou justifique cada regressão no PR.
+   Saída `3` = verde, mas pior que a baseline (menos testes passando, mais pulados, cobertura menor,
+   sensor que deixou de rodar): corrija ou justifique cada regressão no PR.
 5. **Entrega** — commits semânticos (Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`,
    `chore:`, `build:`, `docs:`), então:
    ```bash

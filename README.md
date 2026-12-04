@@ -325,9 +325,11 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
 - Cobertura de linhas em %: dos relatórios XML/CSV do JaCoCo gerados na execução (agregado, se houver; senão, soma
   dos módulos; no Gradle o XML vem desligado, habilite `reports.xml.required`), da linha `TOTAL` do pytest-cov e da
   linha "All files" do jest/vitest (coluna `% Lines`, quando o script de teste liga a cobertura).
-- Com `--baseline`, marca **regressão** quando um sensor era verde e não é mais, há mais testes falhando ou menos
-  passando, a cobertura caiu (mais de 0,05 ponto) ou um sensor da baseline deixou de rodar (saiu do build ou do
-  plano). Regressão não é proibida (ex.: testes mortos removidos), mas precisa de justificativa no PR.
+- Com `--baseline`, marca **regressão** quando um sensor era verde e não é mais, há mais testes falhando, menos
+  passando ou mais pulados (um `@Disabled`/`skip` mantém tudo verde, mas é proibido pelo AGENTS §4), a cobertura
+  caiu (mais de 0,05 ponto) ou um sensor da baseline deixou de rodar (saiu do build ou do plano). Regressão não é
+  proibida (ex.: testes mortos removidos), mas precisa de justificativa no PR. As regressões ficam também em
+  `regressoes.tsv`, e o `list-workspaces.sh` as mostra na coluna SENSORES (ex.: `verde 2/2, 1 regressão`).
 - O `resultados.tsv` guarda, além do texto, as métricas (`passando=N falhando=N pulados=N cobertura=N.N`) usadas na
   comparação; baselines antigas, sem essa coluna, são comparadas pelas contagens do texto.
 - Logs e resultados ficam em `workspace/.sensors/<workspace>/<módulo>/<data-hora>/`, fora do repositório alvo;
