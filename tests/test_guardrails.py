@@ -243,6 +243,38 @@ class GuardrailsTest(unittest.TestCase):
         self.assertEqual(self.bash("git switch -c feat/z && git add -A"), "segue")
         self.assertEqual(self.bash("git fetch origin && git rebase origin/main", cwd=self.ws_feat), "segue")
 
+    # --- escrita via Bash nos repositórios locais (§1) ----------------------
+    def test_escrita_via_bash_em_repo_local_e_negada(self):
+        local = self.projects / "outro-repo"
+        for command in (f"echo x > {local}/README.md", f"echo x >> {local}/a.txt",
+                        f"cat a 2>{local}/err.log", f"ls &> {local}/out",
+                        f"echo x | tee -a {local}/a.txt", f"sed -i 's/a/b/' {local}/a.txt",
+                        f"sed -i.bak -e 's/a/b/' {local}/a.txt", f"sed --in-place s/a/b/ {local}/a.txt",
+                        f"perl -pi -e 's/a/b/' {local}/a.txt", f"rm -rf {local}/target",
+                        f"rm -f {local}/a.txt", f"mv {local}/a.txt /tmp/a.txt", f"cp /tmp/a.txt {local}/",
+                        f"cp -t {local} /tmp/a.txt", f"touch {local}/novo", f"mkdir -p {local}/x/y",
+                        f"chmod +x {local}/run.sh", f"ln -s /tmp/a {local}/link",
+                        f"dd if=/dev/zero of={local}/z bs=1 count=1", f"sudo rm {local}/a",
+                        f"find . -name '*.class' | xargs -0 -I {{}} rm {local}/{{}}",
+                        f"cd {local} && echo x > a.txt", f"rm {self.projects}/novo-repo"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "deny")
+
+    def test_escrita_via_bash_com_cwd_no_repo_local_e_negada(self):
+        self.assertEqual(self.bash("rm -rf target", cwd=self.projects / "outro-repo"), "deny")
+
+    def test_escrita_via_bash_fora_dos_repos_locais_segue(self):
+        local = self.projects / "outro-repo"
+        for command in (f"cat {local}/a.txt > /tmp/claude-1/copia.txt", f"cp {local}/a.txt /tmp/a.txt",
+                        f"grep x {local}/a.txt 2>/dev/null", "ls 2>&1 | tee /tmp/log.txt",
+                        f"sed 's/a/b/' {local}/a.txt", f"sed -n 1,5p {local}/a.txt",
+                        f"echo x > {self.hub / 'workspace' / 'repo-feat' / 'a.txt'}",
+                        f"rm -rf {self.hub / 'workspace' / 'repo-feat' / 'target'}",
+                        "echo x > notas.md", f"diff {local}/a {local}/b",
+                        f"echo 'rm -rf {local}'", "echo 'a > b'"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "segue")
+
     # --- ações irreversíveis ----------------------------------------------
     def test_gh_pr_merge_pede_confirmacao(self):
         self.assertEqual(self.bash("gh pr merge 12 --squash --delete-branch"), "ask")
