@@ -56,6 +56,7 @@ load_env_file() {
       value="${value%%[[:space:]]#*}"           # comentário no fim da linha
       value="${value%"${value##*[![:space:]]}"}"
     fi
+    # shellcheck disable=SC2088  # compara o til literal do arquivo, para expandi-lo aqui
     if [[ "$value" == "~" || "$value" == "~/"* ]]; then
       value="$HOME${value:1}"
     fi
