@@ -42,6 +42,8 @@ ai-engineering-hub/
 │   ├── python.md
 │   └── typescript.md
 ├── workflows/                # procedimentos por tipo de tarefa
+│   ├── bugfix.md
+│   ├── feature.md
 │   ├── refactor-legacy.md
 │   ├── repo-audit.md
 │   └── dependency-upgrade.md
@@ -175,8 +177,17 @@ Abra o agente (ex.: `claude`) **na raiz deste Hub** e peça:
 > No repositório `cloud-parking`, atualize o Spring Boot para a última 3.x seguindo `workflows/dependency-upgrade.md`.
 > Branch `build/spring-boot-3`. Valide contratos da API e abra um PR.
 
-**Tarefa pontual**
-> No repositório `btcwallet`, substitua injeção por campo por injeção via construtor em todo o projeto. Branch `refactor/constructor-injection`.
+**Correção de bug**
+> No repositório `bookstore`, o total do pedido ignora o desconto quando há mais de um cupom. Corrija seguindo
+> `workflows/bugfix.md`, branch `fix/desconto-multiplos-cupons`. Escreva o teste que reproduz o bug antes da correção.
+
+**Feature nova**
+> No repositório `cloud-parking`, adicione o endpoint de consulta de vagas livres por andar seguindo
+> `workflows/feature.md`, branch `feat/vagas-por-andar`. Critério de aceitação: retorna 404 para andar inexistente.
+
+**Refatoração pontual**
+> No repositório `alura-rh`, substitua injeção por campo por injeção via construtor em todo o projeto,
+> seguindo `workflows/refactor-legacy.md`. Branch `refactor/constructor-injection`.
 
 O agente deve: rodar `prepare-workspace.sh` → detectar a stack → ler o guia de `stacks/` e o workflow →
 executar o ciclo → abrir PR com `gh pr create` → rodar `cleanup-workspace.sh`.
