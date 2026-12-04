@@ -140,7 +140,8 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | Escrita em `workspace/` | permitida | §1 |
 | Escrita em `workspace/` que **acrescenta** marcador que desliga sensor (`@Disabled`, `@Ignore`, `@pytest.mark.skip`/`xfail`, `# type: ignore`, `# noqa`, `it.skip`/`.only`, `xit`, `eslint-disable`, `@ts-ignore`, `istanbul ignore`, `NOSONAR`, `<skipTests>true`, `ignoreFailures = true`...) | pede confirmação | §4 |
 | Escrita (Edit/Write ou via Bash) em `workspace/` em **CI** (`.github/workflows/`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/`, `azure-pipelines*.yml`...), **migration/schema** (`db/migration/`, `db/changelog/`, `migrations/`, `alembic/versions/`, Liquibase, Flyway, `schema.prisma`, `schema.sql`) ou **contrato** (`openapi*`/`swagger*`/`asyncapi*`, `*.proto`, `*.avsc`/`.avdl`, `*.graphql(s)`, `*.wsdl`); ignora `target/`, `build/`, `out/`, `node_modules/` | pede confirmação | §4 |
-| Edit/Write em `workspace/` que **acrescenta dependência** a `pom.xml`, `*.gradle(.kts)`, `*.versions.toml`, `package.json`, `pyproject.toml` (PEP 621, grupos, Poetry) ou `requirements*.txt`. O hook compara o arquivo inteiro antes e depois; trocar a versão de uma dependência existente segue | pede confirmação | §4 |
+| Edit/Write em `workspace/` que **acrescenta dependência** a `pom.xml`, `*.gradle(.kts)`, `*.versions.toml`, `package.json`, `pyproject.toml` (PEP 621, grupos, Poetry), `Pipfile` ou `requirements*.txt`. O hook compara o arquivo inteiro antes e depois; trocar a versão de uma dependência existente segue | pede confirmação | §4 |
+| Escrita via Bash (`sed -i`, `>>`, `tee`...) em `workspace/` num desses manifestos: o hook não consegue comparar antes e depois, então pede confirmação mesmo para trocar versão (prefira Edit/Write) | pede confirmação | §4 |
 | Adicionar pacote: `npm`/`pnpm`/`bun install` ou `add <pacote>`, `yarn add`, `uv add`, `poetry add` (instalar o que já está no manifesto segue) | pede confirmação | §4 |
 | `scripts/run-sensors.sh` num workspace (ou módulo) cuja última execução atingiu o limite de 3 tentativas (`limite.tsv`), mesmo no allowlist; `--dry-run` segue | pede confirmação | §4 |
 | Escrita em arquivo do Hub com o Hub numa branch protegida | **negada** | §6 |
@@ -181,10 +182,10 @@ Limitações:
 - CI, migrations e contratos são reconhecidos pelo caminho. Mudança de API pública no código (assinatura de
   controller, DTO, tipo exportado) não é detectada: fica para a revisão do diff e para a validação de contrato
   do workflow.
-- Dependência nova só é detectada em Edit/Write e nos comandos de "add" listados. Via `sed` num manifesto, não.
-  O `Pipfile` (Pipenv) também não é verificado.
-  Em `pyproject.toml` e `*.versions.toml`, a comparação usa `tomllib` (Python ≥ 3.11); com Python mais antigo,
-  esses dois arquivos não são verificados.
+- Dependência nova é detectada em Edit/Write, nos comandos de "add" listados e na escrita via Bash num manifesto
+  (pelos comandos da heurística acima; um script que reescreve o manifesto não é visto).
+  Em `pyproject.toml`, `Pipfile` e `*.versions.toml`, a comparação usa `tomllib` (Python ≥ 3.11); com Python
+  mais antigo, o Edit/Write desses arquivos não é verificado.
 - Vale só para o Claude Code aberto na raiz do Hub; outros agentes seguem apenas o `AGENTS.md`.
 - Se o hook falhar (ex.: sem `python3`), a ferramenta segue sem verificação: requer `python3` ≥ 3.9.
 - Novas configurações em `.claude/` passam a valer ao reiniciar a sessão ou abrir `/hooks`.

@@ -5,7 +5,7 @@ import shlex
 
 from .core import decide, is_local_repo
 from .files import ask_guardrail_change, is_guardrail_config
-from .changes import check_sensitive_file
+from .changes import check_manifest_bash_write, check_sensitive_file
 
 
 # --- Bash --------------------------------------------------------------------
@@ -151,3 +151,4 @@ def check_bash_writes(tokens, directory):
             ask_guardrail_change(path)
         else:
             check_sensitive_file(path)
+            check_manifest_bash_write(path)
