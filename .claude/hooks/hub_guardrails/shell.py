@@ -210,11 +210,152 @@ def strip_wrappers(tokens):
     return tokens
 
 
+def short_cluster(arg, value_letters):
+    """-sSLo -> ("o", None): letra que pede valor e o valor colado (None = vem no próximo token).
+    Retorna (letras, letra_com_valor, valor) para um grupo de opções curtas, ou None."""
+    if not re.match(r"^-[A-Za-z]", arg) or arg.startswith("--"):
+        return None
+    letters = arg[1:]
+    for k, letter in enumerate(letters):
+        if letter in value_letters:
+            rest = letters[k + 1:]
+            return letters[:k + 1], letter, (rest or None)
+    return letters, None, None
+
+
+def option_values(args, long_options, value_letters):
+    """Percorre args devolvendo (opção, valor) das opções que pedem valor e (None, arg) dos posicionais.
+    Opções curtas agrupadas (-sSLo arq, -qO-) e longas com = ou no token seguinte."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg.startswith("--") and len(arg) > 2:
+            name, eq, value = arg.partition("=")
+            if name in long_options:
+                if eq:
+                    yield name, value
+                elif i + 1 < len(args):
+                    yield name, args[i + 1]
+                    i += 1
+            else:
+                yield name, None
+        elif (cluster := short_cluster(arg, value_letters)) is not None:
+            letters, letter, value = cluster
+            for other in letters.replace(letter or "", ""):
+                yield "-" + other, None
+            if letter:
+                if value is None and i + 1 < len(args):
+                    value = args[i + 1]
+                    i += 1
+                yield "-" + letter, value
+        else:
+            yield None, arg
+        i += 1
+
+
+def url_basename(url):
+    path = re.sub(r"^[a-z][a-z0-9+.-]*://[^/]*", "", url).split("?", 1)[0].split("#", 1)[0]
+    return path.rstrip("/").rsplit("/", 1)[-1] if "/" in path.rstrip("/") else ""
+
+
+# Opções que pedem valor, para não confundir o valor com URL/arquivo.
+CURL_VALUE_LETTERS = set("oDcHdXuAeFbTwmrEKxyYzCPQtUv") - {"v"}
+CURL_LONG_VALUES = {"--output", "--dump-header", "--cookie-jar", "--output-dir", "--header", "--data", "--data-raw",
+                    "--data-binary", "--data-urlencode", "--request", "--user", "--user-agent", "--referer",
+                    "--form", "--cookie", "--upload-file", "--write-out", "--max-time", "--range", "--config",
+                    "--proxy", "--connect-timeout", "--retry", "--json"}
+WGET_VALUE_LETTERS = set("OoaPeitTUwlAR")
+WGET_LONG_VALUES = {"--output-document", "--output-file", "--append-output", "--directory-prefix", "--execute",
+                    "--input-file", "--tries", "--timeout", "--user-agent", "--wait", "--level", "--accept",
+                    "--reject", "--header", "--user", "--password"}
+PATCH_VALUE_LETTERS = set("dorpiFBDVzY")
+PATCH_LONG_VALUES = {"--directory", "--output", "--reject-file", "--strip", "--input", "--fuzz", "--prefix",
+                     "--ifdef", "--version-control", "--suffix", "--basename-prefix"}
+
+
+def curl_targets(args):
+    targets, out_dir, remote_name, urls = [], None, False, []
+    for option, value in option_values(args, CURL_LONG_VALUES, CURL_VALUE_LETTERS):
+        if option in ("-o", "--output", "-D", "--dump-header", "-c", "--cookie-jar") and value and value != "-":
+            targets.append(value)
+        elif option == "--output-dir" and value:
+            out_dir = value
+        elif option in ("-O", "--remote-name", "--remote-name-all"):
+            remote_name = True
+        elif option is None and "://" in value:
+            urls.append(value)
+    if out_dir and not remote_name:  # --output-dir também vale para -o relativo
+        targets = [t if os.path.isabs(t) else os.path.join(out_dir, t) for t in targets]
+    if remote_name:
+        targets += [os.path.join(out_dir or ".", url_basename(u)) for u in urls] or [out_dir or "."]
+    return targets
+
+
+def wget_targets(args):
+    targets, prefix, document, urls = [], None, None, []
+    for option, value in option_values(args, WGET_LONG_VALUES, WGET_VALUE_LETTERS):
+        if option in ("-O", "--output-document"):
+            document = value
+        elif option in ("-o", "--output-file", "-a", "--append-output") and value:
+            targets.append(value)
+        elif option in ("-P", "--directory-prefix") and value:
+            prefix = value
+        elif option is None and "://" in value:
+            urls.append(value)
+    if document is not None:
+        if document != "-":
+            targets.append(document)
+    elif urls:  # sem -O, grava cada URL na pasta atual (ou em -P) com o nome do fim da URL
+        targets += [os.path.join(prefix or ".", url_basename(u) or "index.html") for u in urls]
+    return targets
+
+
+def patch_targets(args):
+    """patch altera arquivos da pasta atual (ou de -d): o alvo mínimo é essa pasta."""
+    directory, targets, positional = ".", [], []
+    for option, value in option_values(args, PATCH_LONG_VALUES, PATCH_VALUE_LETTERS):
+        if option in ("-d", "--directory") and value:
+            directory = value
+        elif option in ("-o", "--output", "-r", "--reject-file") and value and value != "-":
+            targets.append(value)
+        elif option is None:
+            positional.append(value)
+    targets.append(directory)
+    if positional:  # patch [opções] [arquivo-original [patch]]
+        targets.append(os.path.join(directory, positional[0]))
+    return targets
+
+
+PACKAGE_MANAGER_DIR_OPTIONS = {"--prefix", "-C", "--dir", "--cwd"}
+
+
+def package_json_targets(tool, args):
+    """npm/pnpm/yarn/bun version <x> (altera package.json; o npm ainda faz commit e tag) e
+    npm/pnpm pkg set/delete."""
+    directory, positional, skip = ".", [], False
+    for i, arg in enumerate(args):
+        if skip:
+            skip = False
+            continue
+        name, eq, value = arg.partition("=")
+        if name in PACKAGE_MANAGER_DIR_OPTIONS:
+            if eq:
+                directory = value
+            elif i + 1 < len(args):
+                directory, skip = args[i + 1], True
+        elif not arg.startswith("-"):
+            positional.append(arg)
+    writes = (positional[:1] == ["version"] and (len(positional) > 1 or tool == "yarn")) or \
+             (positional[:1] == ["pkg"] and positional[1:2] in (["set"], ["delete"]) and tool in ("npm", "pnpm"))
+    return [os.path.join(directory, "package.json")] if writes else []
+
+
 def bash_write_targets(tokens):
     """Caminhos que um comando simples provavelmente cria, altera, move ou apaga.
 
     Heurística: cobre redirecionamentos (>, >>, 2>, &>), tee, rm/mv/cp/ln/touch/mkdir/chmod...,
-    `sed -i`/`perl -i` e `dd of=`. Não cobre scripts, interpretadores (`python -c`) nem `find -delete`.
+    `sed -i`/`perl -i`, `dd of=`, downloads (`curl -o/-O`, `wget`), `patch` e `npm|pnpm|yarn|bun version`/
+    `npm pkg set` (package.json). Não cobre scripts, interpretadores (`python -c`) nem `find -delete`.
     """
     targets, words, i = [], [], 0
     while i < len(tokens):
@@ -226,6 +367,10 @@ def bash_write_targets(tokens):
                 target = tokens[i]
             if target and not target.startswith("&"):  # 2>&1 não é arquivo
                 targets.append(target)
+        elif tokens[i] in ("<", "<<", "<<<"):  # entrada (patch -p1 < x.patch): não é escrita nem argumento
+            i += 1
+        elif tokens[i].startswith("<") and not tokens[i].startswith("<("):
+            pass
         else:
             words.append(tokens[i])
         i += 1
@@ -254,6 +399,14 @@ def bash_write_targets(tokens):
             targets += files if has_script_option else files[1:]  # sem -e/-f, o 1º é o script
     elif cmd == "dd":
         targets += [a[3:] for a in args if a.startswith("of=")]
+    elif cmd == "curl":
+        targets += curl_targets(args)
+    elif cmd == "wget":
+        targets += wget_targets(args)
+    elif cmd == "patch":
+        targets += patch_targets(args)
+    elif cmd in ("npm", "pnpm", "yarn", "bun"):
+        targets += package_json_targets(cmd, args)
     return targets
 
 

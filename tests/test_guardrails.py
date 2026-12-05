@@ -284,6 +284,43 @@ class GuardrailsTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.bash(command), "deny")
 
+    def test_download_patch_e_version_em_repo_local_sao_negados(self):
+        r = self.projects / "outro-repo"
+        url = "https://example.com/dl/tool.tar.gz?v=1"
+        for command in (
+                f"curl -o {r}/x.sh {url}", f"curl -sSLo {r}/x {url}", f"curl --output={r}/a {url}",
+                f"cd {r} && curl -fsSLO {url}", f"curl --output-dir {r} -O {url}",
+                f"curl -D {r}/headers.txt {url}",
+                f"cd {r} && wget {url}", f"wget -qO {r}/x {url}", f"wget -P {r} {url}",
+                f"wget --output-document={r}/y {url}",
+                f"patch -d {r} -p1 < /tmp/x.patch", f"cd {r} && patch -p1 < /tmp/x.patch",
+                f"patch {r}/README.md /tmp/x.patch",
+                f"cd {r} && npm version patch", f"npm --prefix {r} version 1.2.3",
+                f"pnpm -C {r} pkg set name=x", f"cd {r} && yarn version", f"cd {r} && bun version minor",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "deny")
+
+    def test_download_e_npm_sem_escrita_no_repo_local_seguem(self):
+        r = self.projects / "outro-repo"
+        url = "https://example.com/dl/tool.tar.gz"
+        for command in (
+                f"cd {r} && curl -fsSL {url}", f"cd {r} && curl -o - {url}", f"cd {r} && wget -qO- {url}",
+                f"cd {r} && curl -o /tmp/claude-x/a {url}", f"cd {r} && wget -O /tmp/claude-x/b {url}",
+                f"curl -H 'Content-Type: application/json' -d @{r}/payload.json {url}",  # só lê do repo
+                f"patch -d /tmp/claude-x -p1 < {r}/fix.patch",                           # lê o patch do repo
+                f"cd {r} && npm version", f"cd {r} && npm pkg get name", f"cd {r} && npm view react version",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "segue")
+
+    def test_download_e_version_no_workspace_seguem_as_regras_do_workspace(self):
+        url = "https://example.com/ci.yml"
+        self.assertEqual(self.bash(f"curl -o .github/workflows/ci.yml {url}", cwd=self.ws_feat), "ask")
+        self.assertEqual(self.bash("npm version patch", cwd=self.ws_feat), "ask")  # manifesto
+        self.assertEqual(self.bash(f"curl -sSLo docs/x.txt {url}", cwd=self.ws_feat), "segue")
+        self.assertEqual(self.bash(f"wget {url}", cwd=self.ws_feat / "src"), "segue")
+
     def test_git_de_escrita_com_cwd_no_repo_local_e_negado(self):
         self.assertEqual(self.bash("git restore .", cwd=self.projects / "outro-repo"), "deny")
 

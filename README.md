@@ -154,7 +154,7 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | Escrita em `~/.claude/` ou no scratchpad `/tmp/claude-*` | permitida | — |
 | Escrita em qualquer outro caminho | pede confirmação | §1 |
 | `git` que altera um repositório de `$LOCAL_REPOS_DIR` fora do Hub (via `-C`, `cd`, pasta atual, `--git-dir`/`--work-tree` ou `GIT_DIR`/`GIT_WORK_TREE`, inclusive com `export`/`env`) | **negada** | §1 |
-| Escrita via Bash nesses repositórios (`>`, `>>`, `tee`, `rm`, `mv`, `cp`, `ln`, `touch`, `mkdir`, `chmod`, `sed -i`, `perl -i`, `dd of=`) | **negada** | §1 |
+| Escrita via Bash nesses repositórios (`>`, `>>`, `tee`, `rm`, `mv`, `cp`, `ln`, `touch`, `mkdir`, `chmod`, `sed -i`, `perl -i`, `dd of=`, `curl -o`/`-O`, `wget`, `patch`, `npm`/`pnpm`/`yarn`/`bun version`, `npm`/`pnpm pkg set`) | **negada** | §1 |
 | `git` só de leitura nesses repositórios (`status`, `log`, `diff`, `show`, `branch -a`, `remote -v`, `worktree list`...) | permitida | §1 |
 | `git push --force`, `-f`, refspec `+branch` ou `--mirror` (`--force-with-lease` é permitido) | **negada** | §4 |
 | `git push` para branch protegida (explícito, `HEAD`/`@` ou sem refspec a partir dela) | **negada** | §4 |
@@ -180,7 +180,8 @@ código desse repositório. O `tests/check-docs.sh` confere que todo script libe
 
 Limitações:
 - A escrita via Bash é detectada por heurística, nos comandos listados acima. Scripts, interpretadores
-  (`python -c`, `node -e`) e `find -delete` não são verificados.
+  (`python -c`, `node -e`) e `find -delete` não são verificados, nem builds e instalações rodados num repositório
+  local (`mvn package`, `npm install` gravam `target/`, `node_modules/`, lockfiles): rode-os só em `workspace/`.
 - O corpo de um heredoc (ex.: o corpo do PR em `gh pr create --body-file - <<'PR'`) é texto e não é lido como
   comando, para que um PR que cite `git push origin master` não seja negado. Continua verificado quando um shell
   o executa (`bash <<EOF`, `cat <<EOF | sh`, `ssh`, `xargs`, `eval`, `source`), quando falta a linha de fim ou
