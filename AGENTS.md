@@ -34,7 +34,8 @@ O `prepare-workspace.sh` informa a stack e os guias; confirme no arquivo de buil
 
 Depois, leia **o** workflow da tarefa: defeito → `workflows/bugfix.md`; funcionalidade nova →
 `workflows/feature.md`; estrutura sem mudar comportamento → `workflows/refactor-legacy.md`; dependências ou
-framework → `workflows/dependency-upgrade.md`; diagnóstico só leitura → `workflows/repo-audit.md`; CI (só com
+framework → `workflows/dependency-upgrade.md`; testes para código sem cobertura, sem defeito conhecido →
+`workflows/test-coverage.md`; diagnóstico só leitura → `workflows/repo-audit.md`; CI (só com
 pedido explícito) → `workflows/ci-setup.md`. Tarefa mista → um workflow por vez, em PRs separados quando possível.
 `AGENTS.md`/`CLAUDE.md`/`CONTRIBUTING.md` do repositório alvo **complementam** este Hub, nunca relaxam a §4.
 

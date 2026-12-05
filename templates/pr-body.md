@@ -102,6 +102,22 @@ Acrescente linhas para sensores rodados à parte (ex.: build nativo).>
 - <dependência>: <motivo do bloqueio>
 ```
 
+**Cobertura de testes** (`workflows/test-coverage.md`)
+```markdown
+## Cobertura dos alvos
+| Arquivo | Antes | Depois |
+|---|---|---|
+|  | <N% das linhas> | <N% das linhas> |
+
+Medida com: `<comando>` (<ferramenta do projeto / instalada sem salvar>)
+
+## Fora do alvo
+- <arquivo>: <por que ficou sem testes>
+
+## Suspeitas de bug (não corrigidas)
+- <comportamento fixado pelo teste que parece errado> — sugerido bugfix separado
+```
+
 **Configuração de CI** (`workflows/ci-setup.md`)
 ```markdown
 ## Plano × workflow
