@@ -31,6 +31,8 @@ O `tests/check-docs.sh` confere que todo módulo aparece aqui.
 | 2026-12-04 | `git switch -c feat/x && git commit` partindo da `master` era negado; `git switch main && git commit` passava | Troca de branch anterior no mesmo comando é considerada | `tests/test_guardrails.py`: `test_criar_branch_e_commitar_no_mesmo_comando_segue`, `test_troca_de_branch_que_nao_libera_continua_negada` |
 | 2026-12-05 | O prepare criava workspace na branch padrão do remoto (ex.: `develop`); o erro só aparecia no commit | Prepare recusa a branch padrão nos dois modos | `tests/prepare_test.sh`: `test_worktree_recusa_a_branch_padrao_do_remoto`, `test_clone_recusa_a_branch_padrao_e_descarta_o_clone` |
 | 2026-12-05 | `feat/a-b` e `feat-a/b` geravam a mesma pasta, e o prepare sugeria um cleanup que apagaria o workspace da outra branch | Prepare recusa a colisão; cleanup só remove o workspace da branch informada | `tests/prepare_test.sh`: `test_worktree_recusa_branch_que_colide_com_workspace_existente`; `tests/cleanup_test.sh`: `test_repo_branch_recusa_workspace_de_outra_branch_com_mesma_pasta` |
+| 2026-12-05 | O pedido de confirmação de `git push origin --delete <branch> 2>&1 \| grep ...` dizia "apagar a branch remota '2>&1'" (visto no registro de auditoria) | Redirecionamentos não são argumentos do git | `tests/test_guardrails.py`: `test_redirecionamento_nao_e_lido_como_branch_no_push` |
+| 2026-12-05 | Ao investigar a falha acima: redirecionamento colado escondia o alvo, e `git push origin main>/dev/null` e `echo x>/outro-repo/arq` passavam pelo hook | Redirecionamentos colados são separados antes de ler o comando | `tests/test_guardrails.py`: `test_push_com_redirecionamento_colado_continua_verificado`, `test_escrita_via_bash_em_repo_local_e_negada` |
 
 ## Defesas por módulo do hook
 
@@ -43,8 +45,8 @@ primeiras candidatas a revisão no roteiro de obsolescência.
 | `files.py` | Escrita de arquivos: Hub em branch protegida, repositórios locais, hook e settings | Preventiva; autoproteção em 2026-12-04 |
 | `markers.py` | Marcadores que desligam sensores pedem confirmação (§4) | Preventiva |
 | `changes.py` | CI, migrations, contratos e dependências novas pedem confirmação (§4) | Preventiva |
-| `shell.py` | Leitura de segmentos e heredocs | Heredoc em 2026-12-04 |
-| `git.py` | Push/commit em branch protegida, `--force`, `--mirror`, git em repositórios locais | Preventiva; `HEAD`/`@`, `GIT_DIR`, troca de branch em 2026-12-04 |
+| `shell.py` | Leitura de segmentos, heredocs e redirecionamentos | Heredoc em 2026-12-04; redirecionamento colado em 2026-12-05 |
+| `git.py` | Push/commit em branch protegida, `--force`, `--mirror`, git em repositórios locais | Preventiva; `HEAD`/`@`, `GIT_DIR`, troca de branch em 2026-12-04; redirecionamento nos argumentos em 2026-12-05 |
 | `commit_secrets.py` | Commit com segredos | 2026-12-04 |
 | `commands.py` | `gh` com efeito externo, cleanup `--force`, pular testes, pacotes novos, limite de tentativas | Preventiva |
 | `bash.py` | Aplica as regras a cada segmento de comando | Preventiva |
