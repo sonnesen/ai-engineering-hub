@@ -9,9 +9,126 @@ from .changes import check_manifest_bash_write, check_sensitive_file
 
 
 # --- Bash --------------------------------------------------------------------
+# Comandos que executam o corpo de um heredoc como comandos: o corpo continua sendo analisado.
+HEREDOC_SHELLS = re.compile(r"(?:^|[\s|;&(`])(?:sudo\s+)?(?:bash|sh|zsh|dash|ksh|eval|source|ssh|xargs)(?=\s|$|[|;&)])")
+
+
+HEREDOC_DELIMITER = re.compile(r"""\s*(?:'([^'\n]*)'|"([^"\n]*)"|((?:\\.|[^\s;&|<>()'"])+))""")
+
+
+def heredoc_operators(command):
+    """Heredocs de <command>: lista de (início do corpo, delimitador, <<-?, linha do operador).
+
+    Lê o texto como o bash: ignora << dentro de aspas simples, de aspas duplas (exceto dentro de
+    $( ) nelas), de comentários e de $(( )); <<< (here-string) não é heredoc. Retorna None se o
+    texto não puder ser lido com segurança (aspas sem fechar).
+    """
+    found, pending, stack, i, line_start = [], [], ["top"], 0, 0
+    n = len(command)
+    while i < n:
+        ctx, ch = stack[-1], command[i]
+        if ch == "\n":
+            if pending and ctx in ("top", "sub"):
+                body_start = i + 1
+                for delim, strip_tabs in pending:
+                    found.append((body_start, delim, strip_tabs, command[line_start:i]))
+                    body_start = heredoc_end(command, body_start, delim, strip_tabs)
+                    if body_start is None:
+                        return found  # sem delimitador de fim: o resto fica para a análise normal
+                pending = []
+                i = line_start = body_start
+                continue
+            line_start = i + 1
+            i += 1
+            continue
+        if ctx == "sq":
+            if ch == "'":
+                stack.pop()
+        elif ch == "\\":
+            i += 1
+        elif ctx == "dq":
+            if ch == '"':
+                stack.pop()
+            elif command.startswith("$((", i):
+                stack.append("arith"); i += 2
+            elif command.startswith("$(", i):
+                stack.append("sub"); i += 1
+        elif ctx == "arith":
+            if command.startswith("))", i):
+                stack.pop(); i += 1
+        else:  # top ou sub
+            if ch == "'":
+                stack.append("sq")
+            elif ch == '"':
+                stack.append("dq")
+            elif command.startswith("$((", i):
+                stack.append("arith"); i += 2
+            elif command.startswith("$(", i):
+                stack.append("sub"); i += 1
+            elif ch == ")" and ctx == "sub":
+                stack.pop()
+            elif ch == "#" and (i == 0 or command[i - 1] in " \t\n;&|("):
+                while i + 1 < n and command[i + 1] != "\n":
+                    i += 1
+            elif command.startswith("<<<", i):
+                i += 2
+            elif command.startswith("<<", i):
+                strip_tabs = command.startswith("<<-", i)
+                m = HEREDOC_DELIMITER.match(command, i + (3 if strip_tabs else 2))
+                if not m:
+                    return None
+                delim = m.group(1) if m.group(1) is not None else m.group(2)
+                if delim is None:
+                    delim = re.sub(r"\\(.)", r"\1", m.group(3))
+                pending.append((delim, strip_tabs))
+                i = m.end()
+                continue
+        i += 1
+    return None if len(stack) > 1 or pending else found
+
+
+def heredoc_end(command, start, delim, strip_tabs):
+    """Posição logo depois da linha que fecha o heredoc, ou None se ela não existir."""
+    pos = start
+    while pos <= len(command):
+        end = command.find("\n", pos)
+        line = command[pos:] if end == -1 else command[pos:end]
+        if (line.lstrip("\t") if strip_tabs else line) == delim:
+            return len(command) if end == -1 else end + 1
+        if end == -1:
+            return None
+        pos = end + 1
+    return None
+
+
+def strip_heredoc_bodies(command):
+    """Remove o corpo dos heredocs (texto, não comandos), exceto quando um shell o executa.
+
+    Assim um PR com `gh pr create --body-file - <<'PR'` cujo corpo cita "git push origin master"
+    não é lido como push. Na dúvida (texto ilegível, sem delimitador de fim), não remove nada.
+    """
+    operators = heredoc_operators(command)
+    if not operators:
+        return command
+    out, pos = [], 0
+    for body_start, delim, strip_tabs, operator_line in operators:
+        end = heredoc_end(command, body_start, delim, strip_tabs)
+        if end is None or body_start < pos:
+            continue
+        if HEREDOC_SHELLS.search(operator_line):
+            continue
+        out.append(command[pos:body_start])
+        pos = end
+    out.append(command[pos:])
+    return "".join(out)
+
+
 def split_segments(command):
-    """Divide em comandos simples (;, &&, ||, |, quebras de linha) e tokeniza cada um."""
-    for part in re.split(r"\|\||&&|[;|\n]", command):
+    """Divide em comandos simples (;, &&, ||, |, quebras de linha) e tokeniza cada um.
+
+    O corpo dos heredocs é texto (ex.: corpo de PR) e não entra, salvo se um shell o executa.
+    """
+    for part in re.split(r"\|\||&&|[;|\n]", strip_heredoc_bodies(command)):
         try:
             tokens = shlex.split(part, comments=True)
         except ValueError:

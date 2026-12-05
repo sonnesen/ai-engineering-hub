@@ -180,6 +180,10 @@ código desse repositório. O `tests/check-docs.sh` confere que todo script libe
 Limitações:
 - A escrita via Bash é detectada por heurística, nos comandos listados acima. Scripts, interpretadores
   (`python -c`, `node -e`) e `find -delete` não são verificados.
+- O corpo de um heredoc (ex.: o corpo do PR em `gh pr create --body-file - <<'PR'`) é texto e não é lido como
+  comando, para que um PR que cite `git push origin master` não seja negado. Continua verificado quando um shell
+  o executa (`bash <<EOF`, `cat <<EOF | sh`, `ssh`, `xargs`, `eval`, `source`), quando falta a linha de fim ou
+  quando as aspas não fecham.
 - Os marcadores são procurados só nos repositórios alvo (`workspace/`), e só em texto novo: mover ou remover
   um marcador que já existia não pede confirmação. Formas não listadas (ex.: `enabled = false` numa task do
   Gradle, `exclude` no Surefire) só aparecem na revisão do diff ou no CI.

@@ -603,6 +603,35 @@ class GuardrailsTest(unittest.TestCase):
         self.assertEqual(self.bash("scripts/run-sensors.sh workspace/repo-feat/web"), "segue")
         self.assertEqual(self.bash("scripts/run-sensors.sh workspace/repo-feat"), "segue")
 
+    # --- heredocs: o corpo é texto, não comando ------------------------------
+    def test_corpo_de_heredoc_nao_e_lido_como_comando(self):
+        casos = [
+            ("gh pr create --title t --body-file - <<'PR'\n## Uso\ngit push origin main\ngit push --force origin x\nPR",
+             self.ws_main),
+            ("cat > notas.md <<'EOF'\ngit commit -m exemplo\n-DskipTests\nEOF", self.ws_main),
+            ("git commit -m \"$(cat <<'EOF'\nfix: corrige x\n\ngit push --force origin feat/x\nEOF\n)\"", self.ws_feat),
+            ("cat > notas.md <<-EOF\n\tgit push --force origin x\n\tEOF", self.ws_feat),
+            ("cat > a.md <<A && cat > b.md <<\"B\"\ngit push --force origin x\nA\ngit commit -m y\nB", self.ws_main),
+        ]
+        for command, cwd in casos:
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=cwd), "segue")
+
+    def test_heredoc_executado_por_shell_ou_sem_fim_continua_verificado(self):
+        for command in (
+                "bash <<'EOF'\ngit push --force origin x\nEOF",
+                "cat <<'EOF' | sh\ngit push --force origin x\nEOF",
+                "ssh host <<EOF\ngit push --force origin x\nEOF",
+                "gh pr create --body-file - <<'PR'\ntexto\nPR\ngit push --force origin x",  # depois do fim
+                "cat > notas.md <<EOF\ngit push --force origin x",                          # sem fim
+                "echo \"a <<X\"\ngit push --force origin x\nX",                              # << entre aspas
+                "cat <<< texto\ngit push --force origin x",                                  # here-string
+                "echo $((1<<2))\ngit push --force origin x\n2",                               # aritmética
+                "echo x # <<X\ngit push --force origin x\nX",                                 # comentário
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=self.ws_feat), "deny")
+
     # --- ações irreversíveis ----------------------------------------------
     def test_gh_pr_merge_pede_confirmacao(self):
         self.assertEqual(self.bash("gh pr merge 12 --squash --delete-branch"), "ask")

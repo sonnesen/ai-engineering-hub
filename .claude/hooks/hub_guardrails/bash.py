@@ -2,7 +2,7 @@
 import os
 
 from .core import current_branch, decide, protected_branches
-from .shell import check_bash_writes, split_segments
+from .shell import check_bash_writes, split_segments, strip_heredoc_bodies
 from .git import GIT_LOCATION_VARS, check_git_push, check_local_repo_git, parse_git
 from .commit_secrets import check_commit_secrets
 from .commands import MAVEN_SKIP_TESTS, ask_skip_tests, check_attempt_limit, check_cleanup_force, check_gh, check_package_add, gradle_skipped_task, skipped_by_test_runner
@@ -49,6 +49,6 @@ def check_bash(tool_input, cwd):
                        f"AGENTS.md §4/§6: commit em '{branch}' (branch protegida/padrão) é proibido. Crie uma branch antes "
                        f"(git switch -c <tipo>/<descricao>).")
 
-    match = MAVEN_SKIP_TESTS.search(command)
+    match = MAVEN_SKIP_TESTS.search(strip_heredoc_bodies(command))
     if match:
         ask_skip_tests(match.group(0).strip())

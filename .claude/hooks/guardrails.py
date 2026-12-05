@@ -42,6 +42,8 @@ Limitação: a escrita via Bash é detectada por heurística; scripts, interpret
 (python -c, node -e) e find -delete não são cobertos. CI, migrations e contratos escritos
 via Bash pedem confirmação; escrita via Bash num manifesto também (sem como comparar
 antes e depois, até uma troca de versão pede confirmação).
+O corpo de heredocs é texto (ex.: corpo de PR) e não é lido como comando, exceto quando um
+shell o executa (bash <<EOF, cat <<EOF | sh, ssh...) ou o heredoc não fecha.
 
 Organização: este arquivo só lê o evento e despacha; as regras ficam em hub_guardrails/:
   core.py            caminhos do Hub, $LOCAL_REPOS_DIR, branches protegidas, decide()/emit()
