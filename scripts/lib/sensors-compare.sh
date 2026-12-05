@@ -8,12 +8,14 @@
 
 # --- Limite de 3 tentativas (AGENTS.md §4) ------------------------------------
 # Execuções seguidas, da mais nova para a mais antiga, em que o sensor rodou e não ficou verde.
+# "não executado" (ex.: dependências não instaladas) não é tentativa: nem conta nem zera a sequência.
 failure_streak() {  # <pasta das execuções do workspace/módulo> <sensor>
   local runs run tsv result streak=0
   mapfile -t runs < <(find "$1" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -r)
   for run in "${runs[@]}"; do
     tsv="$1/$run/resultados.tsv"
     result="$(awk -F'\t' -v s="$2" '$1 == s && $2 != "—" { print $3 }' "$tsv" 2>/dev/null)"
+    [[ "$result" == "não executado"* ]] && continue
     [[ -n "$result" && "$result" != verde* ]] || break
     streak=$((streak + 1))
   done

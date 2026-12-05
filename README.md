@@ -406,7 +406,8 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
 - A tabela sai no formato da seção "Evidência dos sensores" do `templates/pr-body.md`. Com `--baseline <execução>`,
   ganha as colunas Baseline e Resultado. Sem `--baseline`, mostra Resultado e Tempo.
 - Resultados por sensor: `verde`, `vermelho (saída N)`, `indisponível (comando não encontrado)`, `tempo esgotado`
-  (`--timeout`, padrão 30 min) ou `não configurado (...)`. Nos testes, conta passando/falhando/pulados a partir da
+  (`--timeout`, padrão 30 min), `não executado (...)` (configurado, mas impedido de rodar: dependências não
+  instaladas) ou `não configurado (...)`. Nos testes, conta passando/falhando/pulados a partir da
   saída do Maven (Surefire/Failsafe), pytest, unittest/Django, jest, vitest e `node --test`. No Gradle, que não imprime contagem, lê
   os relatórios JUnit XML de `build/test-results/<tarefa>/`. Valem os desta execução e, com o build verde, os de
   tarefas `UP-TO-DATE`/do cache, sinalizados como "(inclui resultados do cache do Gradle)". Com o build vermelho,
@@ -434,9 +435,17 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
   seguidas cada sensor rodou e não ficou verde. Na 3ª, marca "🛑 3ª falha seguida", grava `limite.tsv` e sai
   com `4`; o `list-workspaces.sh` mostra "limite de tentativas atingido", e o hook pede confirmação do usuário
   para rodar os sensores de novo ali. Um verde zera a contagem. "Mesmo problema" é aproximado por "mesmo
-  sensor": uma falha diferente no mesmo sensor também conta.
-- Não instala dependências (avisa se faltar `node_modules/`), não roda builds nativos (só se pedidos ou no CI, ver
-  guias de framework) e roda com `CI=true` (evita modo *watch*). Só aceita pastas dentro de `workspace/`.
+  sensor": uma falha diferente no mesmo sensor também conta. Sensor `não executado` não é tentativa: não conta
+  nem zera a sequência.
+- Não instala dependências, não roda builds nativos (só se pedidos ou no CI, ver guias de framework) e roda com
+  `CI=true` (evita modo *watch*). Só aceita pastas dentro de `workspace/`.
+- **Node:** sem `node_modules/` (na pasta ou acima, até a raiz do workspace, como em npm workspaces), os sensores de
+  Node não rodam e aparecem como ``não executado (dependências não instaladas: rode `npm ci`)``, com o comando do
+  gerenciador (`npm ci`/`npm install`, `pnpm install --frozen-lockfile`, `yarn install --immutable`,
+  `bun install --frozen-lockfile`). A versão de `.nvmrc`/`.node-version` vale para os sensores: se o `node` do PATH
+  não bate e o nvm tem a versão, ela é usada só nos comandos dos sensores; senão, o resumo traz um aviso
+  (**Atenção**). O resumo sempre registra o Node usado (ex.: `Node: v24.18.0 (.nvmrc: 24; selecionado via nvm,
+  o PATH tinha v26.13.1)`).
 
 ### Workspaces abertos (`scripts/list-workspaces.sh`)
 
