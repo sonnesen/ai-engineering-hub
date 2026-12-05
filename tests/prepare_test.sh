@@ -245,6 +245,26 @@ test_worktree_aceita_main_quando_nao_e_a_padrao_mas_continua_recusando_pelo_nome
   assert_contains "$output" "base: origin/develop"
 }
 
+test_worktree_recusa_branch_que_colide_com_workspace_existente() {
+  setup_local_repo
+  prepare_app feat/a-b
+  assert_eq 0 "$status"
+  prepare_app feat-a/b
+  assert_eq 1 "$status"
+  assert_contains "$output" "Colisão de nomes"
+  assert_contains "$output" "da branch 'feat/a-b'"
+  git -C "$APP" show-ref --verify --quiet refs/heads/feat-a/b && fail "a branch feat-a/b não deveria ter sido criada"
+  assert_eq "feat/a-b" "$(git -C "$FAKE_HUB/workspace/app-feat-a-b" branch --show-current)"
+}
+
+test_worktree_existente_da_mesma_branch_sugere_reutilizar() {
+  setup_local_repo
+  prepare_app feat/x
+  prepare_app feat/x
+  assert_eq 1 "$status"
+  assert_contains "$output" "Workspace já existe"
+}
+
 # --- Modo clone (gh falso que clona do remoto local) ---------------------------
 setup_clone() {
   setup_local_repo
