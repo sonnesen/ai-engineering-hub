@@ -10,6 +10,11 @@
 # Não instala dependências, não roda builds nativos (só se pedidos ou no CI, ver
 # guias de framework) e só executa em pastas dentro de workspace/ (--dry-run: qualquer pasta).
 #
+# Node: sem node_modules (na pasta ou acima, até a raiz do workspace) os sensores de Node não rodam
+# e aparecem como "não executado", com o comando de instalação. A versão pedida em .nvmrc ou
+# .node-version é usada via nvm quando o node do PATH não bate e a versão está instalada; senão o
+# resumo traz um aviso. O resumo sempre registra o Node usado.
+#
 # Organização: este arquivo trata argumentos, executa o plano e imprime a tabela; o resto fica em lib/:
 #   sensors-plan.sh     plano por stack (Java, Python, TypeScript/JavaScript)
 #   sensors-metrics.sh  contagem de testes, % de cobertura (logs, JUnit XML, JaCoCo) e trecho de erro
@@ -90,6 +95,8 @@ esac
 REL="${DIR#"$WS_REAL"/}"
 WS_NAME="${REL%%/*}"
 MODULE="${REL#"$WS_NAME"}"; MODULE="${MODULE#/}"
+# Limite das buscas para cima (node_modules, .nvmrc): a raiz do workspace, ou a própria pasta fora dele.
+case "$DIR" in "$WS_REAL"/*) PROJECT_ROOT="$WS_REAL/$WS_NAME" ;; *) PROJECT_ROOT="$DIR" ;; esac
 $DRY_RUN || [[ "$WS_NAME" != .* ]] || die "Recusado: '$DIR' não é um workspace."
 
 BASELINE_TSV=""
@@ -158,6 +165,39 @@ if $DRY_RUN; then
   exit 0
 fi
 
+# --- Runtime do Node (.nvmrc / .node-version) ---------------------------------
+# Os sensores rodam com SENSOR_PATH; RUNTIME_NOTE vai para o resumo.
+SENSOR_PATH="$PATH" RUNTIME_NOTE=""
+node_matches() { [[ "${1#v}" == "$2" || "${1#v}" == "$2".* ]]; }  # <v24.18.0> <24 | 24.18 | 24.18.0>
+nvm_node() {  # <versão> -> caminho do node dessa versão instalado pelo nvm (status 1 se não houver)
+  local nvm_sh="${NVM_DIR:-$HOME/.nvm}/nvm.sh" bin
+  [[ -s "$nvm_sh" ]] || return 1
+  bin="$(bash -c 'source "$1" --no-use >/dev/null 2>&1; nvm which "$2" 2>/dev/null' _ "$nvm_sh" "$1" | tail -n 1)"
+  [[ -x "$bin" ]] && printf '%s\n' "$bin"
+}
+if [[ "${NODE_PLAN:-false}" == true ]]; then
+  node_now="$(node --version 2>/dev/null)"
+  spec="" spec_file=""
+  if [[ -n "${NODE_VERSION_FILE:-}" ]]; then
+    spec="$(tr -d '[:space:]' < "$NODE_VERSION_FILE")"; spec="${spec#v}"; spec_file="$(basename "$NODE_VERSION_FILE")"
+  fi
+  if [[ -z "$spec" ]]; then
+    RUNTIME_NOTE="Node: ${node_now:-não encontrado} (sem .nvmrc/.node-version)"
+  elif [[ ! "$spec" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+    RUNTIME_NOTE="Node: ${node_now:-não encontrado} ($spec_file: $spec, não comparado)"
+  elif [[ -n "$node_now" ]] && node_matches "$node_now" "$spec"; then
+    RUNTIME_NOTE="Node: $node_now ($spec_file: $spec)"
+  elif chosen="$(nvm_node "$spec")"; then
+    SENSOR_PATH="$(dirname "$chosen"):$PATH"
+    RUNTIME_NOTE="Node: $("$chosen" --version) ($spec_file: $spec; selecionado via nvm, o PATH tinha ${node_now:-nenhum})"
+  else
+    RUNTIME_NOTE="**Atenção:** os sensores rodaram com Node ${node_now:-não encontrado}, mas o $spec_file pede $spec"
+    RUNTIME_NOTE+=" (sem nvm ou versão não instalada: \`nvm install $spec\`). Os resultados podem divergir do CI."
+    warn "Node ${node_now:-não encontrado} no PATH, mas o $spec_file pede $spec e o nvm não tem essa versão: rode \`nvm install $spec\`."
+  fi
+  log "${RUNTIME_NOTE//\*\*/}"
+fi
+
 ran_any=false
 for c in "${P_CMD[@]}"; do [[ -n "$c" ]] && ran_any=true; done
 
@@ -176,10 +216,16 @@ for i in "${!P_NAME[@]}"; do
     printf '%s\t%s\t%s\t%s\t\n' "$name" "—" "não configurado (${P_SKIP[$i]})" "-" >> "$TSV"
     continue
   fi
+  if [[ -n "${P_BLOCK[$i]}" ]]; then
+    printf '%s\t%s\t%s\t%s\t\n' "$name" "$cmd" "${P_BLOCK[$i]}" "-" >> "$TSV"
+    log "$name: ${P_BLOCK[$i]}"
+    any_red=true
+    continue
+  fi
   log_file="$OUT_DIR/$((i + 1))-$(slug "$name").log"
   log "Rodando $name: $cmd"
   start=$SECONDS
-  (cd "$DIR" && CI=true "${TIMEOUT_CMD[@]}" bash -c "$cmd") > "$log_file" 2>&1
+  (cd "$DIR" && PATH="$SENSOR_PATH" CI=true "${TIMEOUT_CMD[@]}" bash -c "$cmd") > "$log_file" 2>&1
   code=$?
   elapsed=$((SECONDS - start))
   case $code in
@@ -271,6 +317,10 @@ regression_mark() { [[ -n "${REGRESSION[$1]:-}" ]] && printf ' ⚠️ **regress�
       grep -q "^$(printf '%s' "$name" | sed 's/[][\.*^$/]/\\&/g')"$'\t' "$TSV" && continue
       printf '| %s | — | %s | ausente%s |\n' "$name" "$(baseline_of "$name")" "$(regression_mark "$name")"
     done < "$BASELINE_TSV"
+  fi
+  if [[ -n "$RUNTIME_NOTE" ]]; then
+    echo
+    echo "$RUNTIME_NOTE"
   fi
   if [[ ${#REGRESSION[@]} -gt 0 ]]; then
     echo

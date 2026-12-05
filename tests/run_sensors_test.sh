@@ -612,3 +612,91 @@ test_limite_conta_por_sensor() {
   assert_eq 1 "$status"  # Estilo: 1, verde, 1; Build: verde, 1, 1
   assert_not_exists "$(last_run)/limite.tsv"
 }
+
+# --- Node: dependências e versão --------------------------------------------------
+# Projeto npm com lint e testes; o npm falso grava em ran.txt cada comando e o node que o PATH entrega.
+node_project() {
+  setup_hub; put package-lock.json '{}'
+  put package.json '{"scripts": {"lint": "eslint .", "test": "vitest run"}}'
+  fake_tool npm "echo \"\$* \$(node --version 2>/dev/null)\" >> '$TEST_TMP/ran.txt'"
+}
+fake_node() {  # <pasta bin> <versão>
+  mkdir -p "$1"; printf '#!/usr/bin/env bash\necho %s\n' "$2" > "$1/node"; chmod +x "$1/node"
+}
+fake_nvm() {  # <versão pedida> <pasta bin do node dessa versão>: nvm.sh cujo `nvm which` a conhece
+  mkdir -p "$TEST_TMP/nvm"
+  printf 'nvm() { [[ "$1" == which && "$2" == %s ]] && echo %s/node; }\n' "$1" "$2" > "$TEST_TMP/nvm/nvm.sh"
+}
+node_sensors() { run env PATH="$TEST_TMP/bin:$PATH" NVM_DIR="$TEST_TMP/nvm" "$SENSORS" "$@"; }
+
+test_sem_node_modules_nao_executa_e_indica_a_instalacao() {
+  node_project; fake_node "$TEST_TMP/bin" v24.18.0
+  node_sensors "$APP"
+  assert_eq 1 "$status"
+  assert_contains "$output" "Dependências não instaladas (node_modules ausente): rode \`npm ci\`"
+  assert_contains "$output" "| Lint | \`npm run lint\` | não executado (dependências não instaladas: rode \`npm ci\`) |"
+  assert_contains "$output" "| Testes | \`npm test\` | não executado (dependências não instaladas: rode \`npm ci\`) |"
+  assert_not_exists "$TEST_TMP/ran.txt"
+  [[ "$output" != *"comando não encontrado"* ]] || fail "não deveria dizer comando não encontrado"
+}
+
+test_sem_lockfile_indica_npm_install() {
+  node_project; rm "$APP/package-lock.json"; fake_node "$TEST_TMP/bin" v24.18.0
+  node_sensors "$APP"
+  assert_contains "$output" "não executado (dependências não instaladas: rode \`npm install\`)"
+}
+
+test_nao_executado_nao_conta_para_o_limite() {
+  node_project; fake_node "$TEST_TMP/bin" v24.18.0
+  node_sensors "$APP"; sleep 1; node_sensors "$APP"; sleep 1; node_sensors "$APP"
+  assert_eq 1 "$status"
+  [[ "$output" != *"falha seguida"* ]] || fail "sensor não executado não é tentativa"
+  assert_not_exists "$(last_run)/limite.tsv"
+}
+
+test_modulo_usa_node_modules_e_nvmrc_da_raiz_do_workspace() {
+  setup_hub; mkdir -p "$APP/node_modules"; put .nvmrc '24'
+  put package.json '{"workspaces": ["web"]}'
+  put web/package.json '{"scripts": {"test": "vitest run"}, "devDependencies": {"vitest": "^5"}}'
+  fake_tool npm "echo \"\$* \$(node --version)\" >> '$TEST_TMP/ran.txt'"
+  fake_node "$TEST_TMP/bin" v24.18.0
+  node_sensors "$APP/web"
+  assert_eq 0 "$status"
+  [[ "$output" != *"node_modules ausente"* ]] || fail "node_modules da raiz do workspace vale para o módulo"
+  assert_contains "$output" "Node: v24.18.0 (.nvmrc: 24)"
+}
+
+test_usa_a_versao_do_nvmrc_via_nvm() {
+  node_project; mkdir -p "$APP/node_modules"; put .nvmrc '24'
+  fake_node "$TEST_TMP/bin" v26.13.1; fake_node "$TEST_TMP/n24" v24.18.0; fake_nvm 24 "$TEST_TMP/n24"
+  node_sensors "$APP"
+  assert_eq 0 "$status"
+  assert_contains "$(cat "$TEST_TMP/ran.txt")" "run lint v24.18.0"
+  assert_contains "$(cat "$TEST_TMP/ran.txt")" "test v24.18.0"
+  assert_contains "$output" "Node: v24.18.0 (.nvmrc: 24; selecionado via nvm, o PATH tinha v26.13.1)"
+}
+
+test_versao_do_node_version_ja_ativa_so_registra() {
+  node_project; mkdir -p "$APP/node_modules"; put .node-version 'v24.18'
+  fake_node "$TEST_TMP/bin" v24.18.0
+  node_sensors "$APP"
+  assert_eq 0 "$status"
+  assert_contains "$output" "Node: v24.18.0 (.node-version: 24.18)"
+}
+
+test_versao_divergente_sem_nvm_avisa_no_resumo() {
+  node_project; mkdir -p "$APP/node_modules"; put .nvmrc '24'
+  fake_node "$TEST_TMP/bin" v26.13.1
+  node_sensors "$APP"
+  assert_eq 0 "$status"
+  assert_contains "$output" "**Atenção:** os sensores rodaram com Node v26.13.1, mas o .nvmrc pede 24"
+  assert_contains "$(cat "$(last_run)/resumo.md")" "**Atenção:**"
+}
+
+test_versao_nao_numerica_nao_e_comparada() {
+  node_project; mkdir -p "$APP/node_modules"; put .nvmrc 'lts/*'
+  fake_node "$TEST_TMP/bin" v26.13.1
+  node_sensors "$APP"
+  assert_eq 0 "$status"
+  assert_contains "$output" "Node: v26.13.1 (.nvmrc: lts/*, não comparado)"
+}

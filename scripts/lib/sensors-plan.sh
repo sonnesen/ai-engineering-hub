@@ -5,17 +5,34 @@
 # Parte do scripts/run-sensors.sh, que a carrega com `source`; não executa nada sozinha.
 # Testes em tests/run_sensors_test.sh.
 #
-# Requer: DIR (pasta do projeto), warn() e java_build_contains() (scripts/lib/detect-stack.sh).
-# Preenche P_NAME, P_CMD e P_SKIP (comando vazio = sensor não configurado, com o motivo).
+# Requer: DIR (pasta do projeto), PROJECT_ROOT (raiz do workspace, limite das buscas para cima),
+# warn() e java_build_contains() (scripts/lib/detect-stack.sh).
+# Preenche P_NAME, P_CMD e P_SKIP (comando vazio = sensor não configurado, com o motivo) e P_BLOCK
+# (motivo para não executar um sensor configurado, ex.: dependências não instaladas).
+# Com plano Node, também NODE_PLAN=true e NODE_VERSION_FILE (.nvmrc/.node-version achado, ou vazio).
 # =============================================================================
 
-# Cada sensor: nome, comando (vazio = não executado) e motivo quando não executado.
-P_NAME=() P_CMD=() P_SKIP=()
-GROUP=""  # rótulo da stack, usado quando há mais de uma
-sensor() { P_NAME+=("$1${GROUP:+ ($GROUP)}"); P_CMD+=("$2"); P_SKIP+=(""); }
-skip()   { P_NAME+=("$1${GROUP:+ ($GROUP)}"); P_CMD+=(""); P_SKIP+=("$2"); }
+# Cada sensor: nome, comando (vazio = não configurado), motivo quando não configurado e motivo
+# quando configurado mas impedido de rodar.
+P_NAME=() P_CMD=() P_SKIP=() P_BLOCK=()
+GROUP=""          # rótulo da stack, usado quando há mais de uma
+SENSOR_BLOCK=""   # impedimento dos sensores declarados a seguir
+# shellcheck disable=SC2034  # lidas pelo run-sensors.sh (seleção da versão do Node)
+NODE_PLAN=false NODE_VERSION_FILE=""
+sensor() { P_NAME+=("$1${GROUP:+ ($GROUP)}"); P_CMD+=("$2"); P_SKIP+=(""); P_BLOCK+=("$SENSOR_BLOCK"); }
+skip()   { P_NAME+=("$1${GROUP:+ ($GROUP)}"); P_CMD+=(""); P_SKIP+=("$2"); P_BLOCK+=(""); }
 
 has_file() { local f; for f in "$@"; do compgen -G "$DIR/$f" >/dev/null && return 0; done; return 1; }
+
+# Primeiro <nome> em DIR ou nas pastas acima, até PROJECT_ROOT (ex.: node_modules içado em npm workspaces).
+find_up() {  # <nome> -> caminho (status 1 se não achar)
+  local d="$DIR"
+  while :; do
+    [[ -e "$d/$1" ]] && { printf '%s\n' "$d/$1"; return 0; }
+    [[ "$d" == "${PROJECT_ROOT:-$DIR}" || "$d" == / ]] && return 1
+    d="$(dirname "$d")"
+  done
+}
 
 # Java (stacks/java-core.md §4; os guias de framework só acrescentam sensores nativos, não rodados aqui).
 plan_java() {
@@ -105,7 +122,20 @@ plan_node() {  # <typescript|javascript>
   elif has_file bun.lockb bun.lock; then pm="bun"; exec_cmd="bunx"
   else pm="npm"; exec_cmd="npm exec --no --"
   fi
-  [[ -d "$DIR/node_modules" ]] || warn "node_modules ausente: instale as dependências ($pm install) antes de rodar os sensores."
+  local install
+  case "$pm" in
+    pnpm) install="pnpm install --frozen-lockfile" ;;
+    yarn) install="yarn install --immutable" ;;
+    bun)  install="bun install --frozen-lockfile" ;;
+    *)    if find_up package-lock.json >/dev/null; then install="npm ci"; else install="npm install"; fi ;;
+  esac
+  # Sem dependências, os comandos falham com "não encontrado" e a tabela engana: os sensores não rodam.
+  if ! find_up node_modules >/dev/null; then
+    warn "Dependências não instaladas (node_modules ausente): rode \`$install\` antes; os sensores de Node não serão executados."
+    SENSOR_BLOCK="não executado (dependências não instaladas: rode \`$install\`)"
+  fi
+  # shellcheck disable=SC2034  # lidas pelo run-sensors.sh
+  NODE_PLAN=true NODE_VERSION_FILE="$(find_up .nvmrc || find_up .node-version)"
 
   if [[ "$1" == "typescript" ]]; then
     if [[ -n "$(pkg_script typecheck)" ]]; then sensor "Tipos" "$pm run typecheck"
@@ -134,4 +164,5 @@ plan_node() {  # <typescript|javascript>
   elif pkg_has_dep jest; then sensor "Testes" "$exec_cmd jest"
   else skip "Testes" "sem script test nem vitest/jest"; fi
   if [[ -n "$(pkg_script build)" ]]; then sensor "Build" "$pm run build"; else skip "Build" "sem script build"; fi
+  SENSOR_BLOCK=""
 }
