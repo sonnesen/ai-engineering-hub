@@ -397,7 +397,7 @@ o estado reflete o último `fetch` de cada repositório.
 ## Testes e CI
 
 `scripts/test.sh` roda todas as verificações do Hub — as mesmas que o CI (`.github/workflows/ci.yml`) roda em
-cada PR e em cada push na `master`:
+cada PR e em cada push na `master`, com Python 3.9 (mínimo do hook), 3.11 (primeira com `tomllib`) e a mais recente:
 
 | Verificação | O que cobre |
 |---|---|
