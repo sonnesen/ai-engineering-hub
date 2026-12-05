@@ -28,6 +28,9 @@ Regras:
     - scripts/cleanup-workspace.sh --force         -> pede confirmação (mesmo no allowlist)
     - gh pr merge, gh release create/delete,
       gh repo delete/archive                     -> pede confirmação
+    - gh api com método de escrita equivalente (merge de PR, /merges, git/refs PATCH/DELETE,
+      rename de branch, contents PUT/DELETE, releases, PATCH/DELETE do repositório,
+      mutation GraphQL)                          -> pede confirmação
     - git que altera repositório de $LOCAL_REPOS_DIR (fora do Hub) -> nega (leitura segue)
     - escrita via Bash em $LOCAL_REPOS_DIR (fora do Hub) -> nega
       (heurística: >, >>, tee, rm, mv, cp, ln, touch, mkdir, chmod, sed -i, perl -i, dd of=)

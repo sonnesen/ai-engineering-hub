@@ -163,6 +163,7 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | `git commit` (inclusive `-a`) que levaria segredos: arquivos `.env*` (exceto `.env.example`/`.sample`/`.template`), `*.pem`, `*.key`, `id_rsa`..., `credentials.json`, `.npmrc`; ou conteúdo adicionado com chave privada, chave AWS, token do GitHub/Slack, `sk-...` ou chave do Google. O motivo cita o arquivo e o tipo, nunca o valor | **negada** | §4 |
 | Apagar branch remota (`git push --delete`, `-d` ou `:branch`) | pede confirmação | §4 |
 | `gh pr merge`, `gh release create/delete`, `gh repo delete/archive` | pede confirmação | §4 |
+| `gh api` com o mesmo efeito: método de escrita (`-X`/`--method`, ou POST implícito com `-f`/`-F`/`--input`) em merge de PR (`pulls/N/merge`), `merges`, `git/refs` (PATCH/DELETE), rename de branch, `contents` (PUT/DELETE: commit sem PR), `releases` ou no próprio repositório (PATCH/DELETE); `gh api graphql` com `mutation`. Leitura (GET), comentários e criação de branch seguem | pede confirmação | §4 |
 | `scripts/cleanup-workspace.sh --force` (descarta trabalho pendente), mesmo no allowlist abaixo | pede confirmação | §1 |
 | Pular testes: `-DskipTests`, `-Dmaven.test.skip`, `-DskipITs`, `gradle -x test/check`, `pytest --deselect`/`--ignore`, `--passWithNoTests`, `--testPathIgnorePatterns` | pede confirmação | §4 |
 | Pular hooks do repositório: `git commit`/`push --no-verify` (ou `commit -n`) | pede confirmação | §4 |

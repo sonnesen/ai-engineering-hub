@@ -64,6 +64,73 @@ def check_gh(tokens):
     if action:
         decide("ask", f"AGENTS.md §4: {action} ('{' '.join(tokens[:3])}') é irreversível ou externo e "
                       f"exige confirmação do usuário.")
+    elif len(tokens) > 1 and tokens[1] == "api":
+        check_gh_api(tokens[2:])
+
+
+# gh api: o mesmo efeito dos comandos acima (e de push/commit) pela API REST ou GraphQL.
+# (padrão do endpoint, métodos de escrita que contam, ação) — o endpoint vem sem "/" inicial nem query.
+GH_API_IRREVERSIBLE = [
+    (re.compile(r"^repos/[^/]+/[^/]+/pulls/\d+/merge$"), {"PUT"}, "merge de PR"),
+    (re.compile(r"^repos/[^/]+/[^/]+/merges$"), {"POST"}, "merge direto entre branches"),
+    (re.compile(r"^repos/[^/]+/[^/]+/git/refs/.+"), {"PATCH", "DELETE"}, "alteração ou remoção de branch/tag"),
+    (re.compile(r"^repos/[^/]+/[^/]+/branches/[^/]+/rename$"), {"POST"}, "renomeação de branch"),
+    (re.compile(r"^repos/[^/]+/[^/]+/contents/.+"), {"PUT", "DELETE"}, "commit direto pela API (sem PR)"),
+    (re.compile(r"^repos/[^/]+/[^/]+/releases(?:/.*)?$"), {"POST", "PATCH", "DELETE"}, "criação, alteração ou remoção de release"),
+    (re.compile(r"^repos/[^/]+/[^/]+$"), {"PATCH", "DELETE"}, "remoção ou alteração do repositório (ex.: arquivar)"),
+]
+
+
+# Opções do gh api que consomem o próximo token (o valor não é o endpoint).
+GH_API_OPTIONS_WITH_VALUE = {"-X", "--method", "-H", "--header", "-f", "--raw-field", "-F", "--field",
+                             "--input", "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"}
+
+
+GH_API_BODY_OPTIONS = ("-f", "--raw-field", "-F", "--field", "--input")  # sem -X, o gh api usa POST
+
+
+def gh_api_request(args):
+    """(método, endpoint, valores dos campos) de um `gh api ...`."""
+    method, endpoint, fields, i = None, None, [], 0
+    while i < len(args):
+        arg = args[i]
+        name, eq, inline = arg.partition("=")
+        if arg.startswith("-X") and len(arg) > 2:            # -XPUT
+            method = arg[2:]
+        elif name == "--method" and eq:
+            method = inline
+        elif arg in ("-X", "--method") and i + 1 < len(args):
+            method = args[i + 1]
+        elif name in GH_API_BODY_OPTIONS and eq and name.startswith("--"):
+            fields.append(inline)
+            method = method or "POST"
+        elif arg in GH_API_BODY_OPTIONS:
+            if i + 1 < len(args):
+                fields.append(args[i + 1])
+            method = method or "POST"
+        if arg in GH_API_OPTIONS_WITH_VALUE:
+            i += 2
+            continue
+        if not arg.startswith("-") and endpoint is None:
+            endpoint = arg
+        i += 1
+    return (method or "GET").upper(), endpoint or "", fields
+
+
+def check_gh_api(args):
+    method, endpoint, fields = gh_api_request(args)
+    path = re.sub(r"^(?:https?://[^/]+)?/+", "", endpoint).split("?", 1)[0].rstrip("/")
+    if path == "graphql":
+        if any(re.search(r"\bmutation\b", f) for f in fields):
+            decide("ask", "AGENTS.md §4: 'gh api graphql' com mutation pode fazer merge, apagar branch ou "
+                          "alterar o repositório; confirme a ação com o usuário.")
+        return
+    for pattern, methods, action in GH_API_IRREVERSIBLE:
+        if method in methods and pattern.search(path):
+            decide("ask", f"AGENTS.md §4: {action} via 'gh api -X {method} {endpoint}' é irreversível ou "
+                          f"externo e exige confirmação do usuário (o mesmo vale para 'gh pr merge', "
+                          f"'git push --delete' etc.).")
+            return
 
 
 def check_cleanup_force(tokens):
