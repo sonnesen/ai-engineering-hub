@@ -11,7 +11,8 @@
 # Trabalho pendente RECUSA a remoção (mesmo com --yes), a menos que --force:
 #   - worktree: alterações não commitadas (inclui arquivos novos);
 #   - clone: alterações não commitadas, commits não enviados a nenhum remoto
-#     e entradas de stash (tudo isso se perde com a pasta).
+#     e entradas de stash (tudo isso se perde com a pasta);
+#   - ambos: commits não enviados dentro de submódulos.
 #
 # Também remove os resultados do run-sensors.sh desse workspace (workspace/.sensors/<x>).
 # Só remove caminhos que estejam estritamente dentro de <hub>/workspace/.
@@ -123,6 +124,17 @@ check_clone_only() {
   [[ -z "$stash" ]] || pending_add "Entradas de stash" "$stash"
 }
 
+# Worktree e clone: commits feitos dentro de submódulos e não enviados. O repositório do submódulo
+# fica dentro do .git do workspace (.git/worktrees/<x>/modules ou .git/modules) e some com ele.
+check_submodules() {
+  [[ -f "$1/.gitmodules" ]] || return 0
+  local unpushed
+  # shellcheck disable=SC2016  # $displaypath é expandido pelo git submodule foreach
+  unpushed="$(git -C "$1" submodule foreach --quiet --recursive \
+    'git log --oneline HEAD --not --remotes | sed "s|^|$displaypath: |"' 2>/dev/null || true)"
+  [[ -z "$unpushed" ]] || pending_add "Commits em submódulos não enviados a nenhum remoto" "$unpushed"
+}
+
 # Recusa (ou, com --force, avisa) se houver trabalho pendente.
 guard_pending() {
   [[ ${#PENDING[@]} -eq 0 ]] && return 0
@@ -148,6 +160,7 @@ if [[ -f "$TARGET_REAL/.git" ]]; then
   log "Branch: ${BRANCH:-<detached>}"
 
   check_uncommitted "$TARGET_REAL"
+  check_submodules "$TARGET_REAL"
   guard_pending
 
   confirm "Remover worktree '$TARGET_REAL'?" || { log "Cancelado."; exit 0; }
@@ -166,6 +179,7 @@ if [[ -d "$TARGET_REAL/.git" ]]; then
 
   check_uncommitted "$TARGET_REAL"
   check_clone_only "$TARGET_REAL"
+  check_submodules "$TARGET_REAL"
   guard_pending
 
   confirm "Remover clone '$TARGET_REAL'?" || { log "Cancelado."; exit 0; }

@@ -276,6 +276,8 @@ scripts/inventory.sh > inventario.md
 - Branches com `/` viram `-` no nome da pasta: `workspace/bookstore-refactor-order-service`.
 - `main`/`master` e a branch padrão do remoto (para onde `origin/HEAD` aponta, ex.: `develop`) são recusadas como
   branch de trabalho, como no hook. No modo clone a branch padrão só é conhecida depois do clone: ele é descartado.
+- Se o repositório tiver `.gitmodules`, os submódulos são inicializados (`git submodule update --init --recursive`)
+  nos dois modos; uma falha (acesso, rede) só gera aviso, e o resumo mostra o estado em "Submódulos".
 
 **O que o modo *worktree* muda no seu repositório local.** A worktree compartilha o `.git` do seu
 clone, então o `prepare-workspace.sh` mexe nele, mas **não** nos seus arquivos:
@@ -286,6 +288,7 @@ clone, então o `prepare-workspace.sh` mexe nele, mas **não** nos seus arquivos
 | A branch em uso (o `HEAD` da sua pasta) | `origin/HEAD` é definido (`remote set-head --auto`) se estiver ausente |
 | O stash e as suas branches locais existentes | A branch de trabalho é criada (nova: sem upstream; já existente no remoto: rastreando `origin/<branch>`) |
 | | A worktree é registrada (aparece em `git worktree list` e em `.git/worktrees/`) |
+| | Com submódulos, os repositórios deles ficam em `.git/worktrees/<workspace>/modules/` (removidos com a worktree) |
 
 Consequências práticas: enquanto o workspace existir, a branch de trabalho não pode ser usada em outra
 worktree nem receber `git switch` na sua pasta; e, depois do cleanup, a branch continua no repositório
@@ -294,7 +297,8 @@ local (apague com `git branch -d <branch>` quando o PR for mergeado). No modo *c
 - O cleanup de *worktree* preserva a branch no repositório local (pode haver PR aberto).
 - O cleanup **recusa** a remoção quando há trabalho que seria perdido, mesmo com `--yes`:
   - worktree: alterações não commitadas, inclusive arquivos novos;
-  - clone: alterações não commitadas, commits que não estão em nenhum remoto e entradas de stash.
+  - clone: alterações não commitadas, commits que não estão em nenhum remoto e entradas de stash;
+  - ambos: commits feitos dentro de submódulos e não enviados (o repositório do submódulo some com o workspace).
 
   Salve o trabalho (commit + push) ou use `--force` para descartá-lo. O `--yes` só pula a confirmação.
 
