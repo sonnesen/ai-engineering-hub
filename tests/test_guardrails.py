@@ -72,6 +72,14 @@ class GuardrailsTest(unittest.TestCase):
             return "segue"
         return json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"]
 
+    def bash_reason(self, command, cwd=None):
+        event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd or self.hub)}
+        env = {**os.environ, **GIT_ENV, "CLAUDE_PROJECT_DIR": str(self.hub),
+               "LOCAL_REPOS_DIR": str(self.projects), "HOME": str(self.home)}
+        result = subprocess.run(["python3", str(HOOK)], input=json.dumps(event),
+                                capture_output=True, text=True, env=env, timeout=30)
+        return json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+
     def write(self, path, cwd=None):
         return self.decide("Write", {"file_path": str(path)}, cwd)
 
@@ -781,6 +789,17 @@ class GuardrailsTest(unittest.TestCase):
                         "git push origin HEAD:master 2>/dev/null", "git push origin main&>/dev/null"):
             with self.subTest(command=command):
                 self.assertEqual(self.bash(command, cwd=self.ws_feat), "deny")
+
+    def test_redirecionamento_nao_e_lido_como_branch_no_push(self):
+        for command in ("git push origin --delete feat/x 2>&1 | grep -v remote",
+                        "git push origin --delete feat/x 2> /dev/null", "git push origin --delete feat/x>log"):
+            with self.subTest(command=command):
+                reason = self.bash_reason(command, cwd=self.ws_feat)
+                self.assertIn("'feat/x'", reason)
+                self.assertNotIn("2>&1", reason)
+                self.assertNotIn("dev/null", reason)
+                self.assertNotIn("log", reason)
+        self.assertEqual(self.bash("git push -u origin feat/x 2>&1 | tail -1", cwd=self.ws_feat), "segue")
 
     def test_apagar_branch_padrao_e_negado(self):
         self.assertEqual(self.bash("git push origin --delete main", cwd=self.ws_feat), "deny")

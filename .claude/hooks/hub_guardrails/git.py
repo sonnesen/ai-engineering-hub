@@ -5,6 +5,7 @@ import re
 import subprocess
 
 from .core import current_branch, decide, is_local_repo, protected_branches, set_branch_override
+from .shell import strip_redirections
 
 
 # --- Troca de branch dentro do mesmo comando ----------------------------------
@@ -94,7 +95,9 @@ def repo_from_git_location(directory, git_dir, work_tree):
 def parse_git(tokens, cwd, env=None):
     """Retorna (subcomando, args, diretório do repositório) se o comando for git; senão None.
 
-    `env` traz GIT_DIR/GIT_WORK_TREE exportados antes na mesma linha de comando."""
+    `env` traz GIT_DIR/GIT_WORK_TREE exportados antes na mesma linha de comando.
+    Redirecionamentos (`2>&1`, `>log`) não são argumentos e ficam de fora."""
+    tokens = strip_redirections(tokens)
     location = dict(env or {})
     if tokens and os.path.basename(tokens[0]) == "env":  # env [-opções] VAR=x git ...
         tokens = tokens[1:]
