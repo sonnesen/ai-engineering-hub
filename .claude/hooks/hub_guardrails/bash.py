@@ -2,8 +2,8 @@
 import os
 
 from .core import current_branch, decide, protected_branches
-from .shell import check_bash_writes, split_segments, strip_heredoc_bodies
-from .git import GIT_LOCATION_VARS, check_git_push, check_local_repo_git, parse_git
+from .shell import check_bash_writes, split_segments_with_separators, strip_heredoc_bodies
+from .git import GIT_LOCATION_VARS, check_git_push, check_local_repo_git, parse_git, track_branch_switch
 from .commit_secrets import check_commit_secrets
 from .commands import MAVEN_SKIP_TESTS, ask_skip_tests, check_attempt_limit, check_cleanup_force, check_gh, check_package_add, gradle_skipped_task, skipped_by_test_runner
 
@@ -12,7 +12,7 @@ def check_bash(tool_input, cwd):
     command = tool_input.get("command") or ""
     directory = cwd
     git_env = {}  # GIT_DIR/GIT_WORK_TREE exportados antes, na mesma linha de comando
-    for tokens in split_segments(command):
+    for tokens, separator in split_segments_with_separators(command):
         if tokens[0] == "cd" and len(tokens) > 1:  # cd repo && git push ...
             directory = os.path.join(directory, os.path.expanduser(tokens[1]))
             continue
@@ -35,6 +35,7 @@ def check_bash(tool_input, cwd):
             continue
         sub, args, repo = parsed  # repo: só deste comando (-C não vale para os seguintes)
         check_local_repo_git(sub, args, repo)
+        track_branch_switch(sub, args, repo, separator)  # git switch -c x && git commit ...
         if sub in ("commit", "push") and ("--no-verify" in args or (sub == "commit" and "-n" in args)):
             decide("ask",
                    f"AGENTS.md §4: git {sub} --no-verify pula os hooks do repositório (pre-commit/pre-push), "

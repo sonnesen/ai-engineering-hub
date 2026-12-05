@@ -259,6 +259,54 @@ class GuardrailsTest(unittest.TestCase):
     def test_commit_na_branch_padrao_develop_e_negado(self):
         self.assertEqual(self.bash("git commit -m x", cwd=self.ws_develop), "deny")
 
+    # --- troca de branch no mesmo comando -------------------------------------
+    def git(self, repo, *args):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True,
+                       env={**os.environ, **GIT_ENV})
+
+    def with_commit(self, repo, *branches):
+        """Primeiro commit em <repo> e as branches dadas apontando para ele."""
+        (repo / "README.md").write_text("x\n")
+        self.git(repo, "add", "README.md")
+        self.git(repo, "commit", "-q", "-m", "inicial")
+        for branch in branches:
+            self.git(repo, "branch", branch)
+
+    def test_criar_branch_e_commitar_no_mesmo_comando_segue(self):
+        self.with_commit(self.ws_main, "feat/z")
+        casos = [
+            ("git switch -c feat/y && git commit -m x", self.ws_main),
+            ("git checkout -b feat/y && git add . && git commit -m x && git push -u origin HEAD", self.ws_main),
+            ("git switch -c feat/y && git push -u origin", self.ws_main),
+            ("git switch --create feat/y && git commit -m x", self.ws_develop),
+            ("git checkout feat/z && git commit -m x", self.ws_main),           # branch existente
+            ("git switch --detach && git commit -m x", self.ws_main),
+            (f"git -C {self.ws_main} switch -c feat/y && git -C {self.ws_main} commit -m x", self.hub),
+        ]
+        for command, cwd in casos:
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=cwd), "segue")
+
+    def test_troca_de_branch_que_nao_libera_continua_negada(self):
+        self.with_commit(self.ws_main, "feat/z")
+        self.with_commit(self.ws_feat, "main")
+        self.git(self.ws_feat, "switch", "-q", "main")
+        self.git(self.ws_feat, "switch", "-q", "feat/x")  # @{-1} = main
+        casos = [
+            ("git switch main && git commit -m x", self.ws_feat),            # para a protegida
+            ("git switch main; git commit -m x", self.ws_feat),
+            ("git checkout main && git push", self.ws_feat),
+            ("git switch - && git commit -m x", self.ws_feat),               # volta para main
+            ("git switch -c feat/y; git commit -m x", self.ws_main),         # ; : a troca pode ter falhado
+            ("git switch -c feat/y || git commit -m x", self.ws_main),       # || : só roda se falhou
+            ("git checkout README.md && git commit -m x", self.ws_main),     # arquivo, não branch
+            ("git checkout -- feat/z && git commit -m x", self.ws_main),
+            (f"git -C {self.ws_feat} switch -c y && git commit -m x", self.ws_main),  # outro repositório
+        ]
+        for command, cwd in casos:
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=cwd), "deny")
+
     def test_push_sem_refspec_na_branch_padrao_develop_e_negado(self):
         self.assertEqual(self.bash("git push", cwd=self.ws_develop), "deny")
 
