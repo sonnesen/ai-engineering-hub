@@ -51,8 +51,12 @@ antes e depois, até uma troca de versão pede confirmação).
 O corpo de heredocs é texto (ex.: corpo de PR) e não é lido como comando, exceto quando um
 shell o executa (bash <<EOF, cat <<EOF | sh, ssh...) ou o heredoc não fecha.
 
+Auditoria: cada deny/ask é registrado em workspace/.logs/guardrails.jsonl (data, sessão, ferramenta,
+pasta, decisão e motivos; nunca o comando nem o conteúdo). Acima de 1 MiB, vira guardrails.jsonl.1.
+HUB_GUARDRAILS_AUDIT=0 desliga o registro (o scripts/doctor.sh usa no evento sintético).
+
 Organização: este arquivo só lê o evento e despacha; as regras ficam em hub_guardrails/:
-  core.py            caminhos do Hub, $LOCAL_REPOS_DIR, branches protegidas, decide()/emit()
+  core.py            caminhos do Hub, $LOCAL_REPOS_DIR, branches protegidas, decide()/emit()/audit()
   files.py           roteamento da escrita de arquivos e proteção do próprio hook
   markers.py         marcadores que desligam sensores
   changes.py         CI, migrations, contratos e dependências novas
@@ -85,7 +89,7 @@ def main():
         check_file_write(tool_input, cwd)
     elif tool == "Bash":
         check_bash(tool_input, cwd)
-    emit()
+    emit(event)
 
 
 if __name__ == "__main__":

@@ -123,12 +123,43 @@ def decide(decision, reason):
     FINDINGS.append((decision, reason))
 
 
-def emit():
+AUDIT_LOG = os.path.join(WORKSPACE, ".logs", "guardrails.jsonl")
+AUDIT_LOG_MAX = 1024 * 1024  # bytes; acima disso o arquivo vira guardrails.jsonl.1 (só um antigo)
+
+
+def audit(decision, reasons, event):
+    """Registra a decisão em workspace/.logs/guardrails.jsonl: data, sessão, ferramenta, pasta,
+    decisão e motivos. Nunca o comando ou o conteúdo (podem ter segredos; os motivos não os
+    repetem). Melhor esforço: erro ao gravar não muda a decisão. HUB_GUARDRAILS_AUDIT=0 desliga
+    (ex.: o evento sintético do scripts/doctor.sh)."""
+    if os.environ.get("HUB_GUARDRAILS_AUDIT") == "0":
+        return
+    from datetime import datetime, timezone
+    record = {
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "session": event.get("session_id", ""),
+        "tool": event.get("tool_name", ""),
+        "cwd": event.get("cwd", ""),
+        "decision": decision,
+        "reasons": reasons,
+    }
+    try:
+        os.makedirs(os.path.dirname(AUDIT_LOG), exist_ok=True)
+        if os.path.isfile(AUDIT_LOG) and os.path.getsize(AUDIT_LOG) > AUDIT_LOG_MAX:
+            os.replace(AUDIT_LOG, AUDIT_LOG + ".1")
+        with open(AUDIT_LOG, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def emit(event=None):
     if not FINDINGS:
         return
     denies = [r for d, r in FINDINGS if d == "deny"]
     decision = "deny" if denies else "ask"
     reasons = denies or [r for _, r in FINDINGS]
+    audit(decision, list(dict.fromkeys(reasons)), event or {})
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

@@ -9,7 +9,8 @@
 #   - estado do PR da branch (via gh; "-" com --no-pr ou sem gh autenticado);
 #   - última execução do run-sensors.sh (workspace/.sensors/<workspace>), com as
 #     regressões em relação à baseline e o limite de 3 tentativas atingido, se houver.
-# No fim, sugere o cleanup dos workspaces com PR mergeado/fechado e sem pendências.
+# No fim, sugere o cleanup dos workspaces com PR mergeado/fechado e sem pendências e resume o
+# registro de auditoria do hook (workspace/.logs/guardrails.jsonl): negadas e confirmações pedidas.
 #
 # Uso:
 #   scripts/list-workspaces.sh [--no-pr]
@@ -31,6 +32,16 @@ if $CHECK_PR && ! { command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2
   printf '\033[1;33m[workspaces]\033[0m %s\n' "GitHub CLI ausente ou não autenticado: estado dos PRs omitido." >&2
   CHECK_PR=false
 fi
+
+guardrails_summary() {  # resumo do registro de auditoria do hook, se houver
+  local log="$WORKSPACE_DIR/.logs/guardrails.jsonl" denies asks since
+  [[ -s "$log" ]] || return 0
+  denies="$(grep -c '"decision": "deny"' "$log")"
+  asks="$(grep -c '"decision": "ask"' "$log")"
+  since="$(head -1 "$log" | sed -nE 's/.*"ts": "([0-9-]{10})T.*/\1/p')"
+  echo
+  echo "Guardrails desde ${since:-?}: $(plural "$denies" negada negadas), $(plural "$asks" confirmação confirmações) pedidas (workspace/.logs/guardrails.jsonl)."
+}
 
 count_lines() { if [[ -z "$1" ]]; then echo 0; else printf '%s\n' "$1" | wc -l | tr -d ' '; fi; }
 plural() { [[ "$1" -eq 1 ]] && printf '%s %s' "$1" "$2" || printf '%s %s' "$1" "$3"; }
@@ -109,6 +120,7 @@ done
 
 if [[ ${#rows[@]} -eq 0 ]]; then
   echo "Nenhum workspace em $WORKSPACE_DIR."
+  guardrails_summary
   exit 0
 fi
 
@@ -124,3 +136,4 @@ if [[ ${#removable[@]} -gt 0 ]]; then
     echo "  scripts/cleanup-workspace.sh workspace/$name --yes"
   done
 fi
+guardrails_summary

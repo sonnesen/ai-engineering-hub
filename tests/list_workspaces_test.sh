@@ -123,3 +123,27 @@ test_mostra_limite_de_tentativas() {
   list
   assert_contains "$(row app-feat-h)" "vermelho 1/1, limite de tentativas atingido (20260104-000000)"
 }
+
+# --- Registro de auditoria do hook ---------------------------------------------
+test_resume_o_registro_de_auditoria_do_hook() {
+  setup_hub; mkdir -p "$WS/.logs"
+  printf '%s\n' \
+    '{"ts": "2026-12-01T10:00:00+00:00", "session": "", "tool": "Bash", "cwd": "/x", "decision": "deny", "reasons": ["a"]}' \
+    '{"ts": "2026-12-02T10:00:00+00:00", "session": "", "tool": "Bash", "cwd": "/x", "decision": "ask", "reasons": ["b"]}' \
+    '{"ts": "2026-12-03T10:00:00+00:00", "session": "", "tool": "Write", "cwd": "/x", "decision": "ask", "reasons": ["c"]}' \
+    > "$WS/.logs/guardrails.jsonl"
+  list --no-pr
+  assert_eq 0 "$status"
+  assert_contains "$output" "Nenhum workspace"
+  assert_contains "$output" "Guardrails desde 2026-12-01: 1 negada, 2 confirmações pedidas"
+  new_worktree feat/i app-feat-i
+  list --no-pr
+  assert_contains "$output" "Guardrails desde 2026-12-01"
+  [[ -z "$(row .logs)" ]] || fail ".logs não é um workspace"
+}
+
+test_sem_registro_de_auditoria_nao_mostra_resumo() {
+  setup_hub
+  list --no-pr
+  [[ "$output" != *"Guardrails desde"* ]] || fail "sem registro, sem resumo"
+}
