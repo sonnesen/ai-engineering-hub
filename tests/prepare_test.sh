@@ -303,6 +303,56 @@ test_clone_recusa_a_branch_padrao_e_descarta_o_clone() {
   assert_not_exists "$FAKE_HUB/workspace/app-develop"
 }
 
+# --- Submódulos -----------------------------------------------------------------
+# Remoto com um submódulo "lib" (de outro remoto local). O git >= 2.38.1 bloqueia o protocolo
+# file em submódulos; os testes o liberam via ambiente (vale também para os scripts chamados).
+seed_submodule() {  # [url do submódulo]
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+  git init -q --bare -b main "$TEST_TMP/lib.git"
+  git clone -q "$TEST_TMP/lib.git" "$TEST_TMP/lib-seed" 2>/dev/null
+  echo lib > "$TEST_TMP/lib-seed/lib.txt"
+  git -C "$TEST_TMP/lib-seed" add lib.txt && git -C "$TEST_TMP/lib-seed" commit -qm lib
+  git -C "$TEST_TMP/lib-seed" push -q origin main
+  git -C "$TEST_TMP/seed" submodule add -q "$TEST_TMP/lib.git" lib 2>/dev/null
+  if [[ -n "${1:-}" ]]; then
+    git -C "$TEST_TMP/seed" config -f .gitmodules submodule.lib.url "$1"
+    git -C "$TEST_TMP/seed" add .gitmodules
+  fi
+  git -C "$TEST_TMP/seed" commit -qm submodulo
+  git -C "$TEST_TMP/seed" push -q origin main
+}
+
+test_worktree_inicializa_submodulos() {
+  setup_local_repo; seed_submodule
+  prepare_app feat/x
+  assert_eq 0 "$status" "$output"
+  assert_eq "lib" "$(cat "$FAKE_HUB/workspace/app-feat-x/lib/lib.txt")"
+  assert_contains "$output" "Submódulos  : inicializados"
+}
+
+test_clone_inicializa_submodulos() {
+  setup_clone; seed_submodule
+  prepare_clone feat/x
+  assert_eq 0 "$status" "$output"
+  assert_eq "lib" "$(cat "$FAKE_HUB/workspace/app-feat-x/lib/lib.txt")"
+}
+
+test_falha_nos_submodulos_so_avisa() {
+  setup_local_repo; seed_submodule "$TEST_TMP/nao-existe.git"
+  prepare_app feat/x
+  assert_eq 0 "$status" "$output"
+  assert_contains "$output" "Não foi possível inicializar os submódulos"
+  assert_contains "$output" "Submódulos  : FALHOU ao inicializar"
+  assert_exists "$FAKE_HUB/workspace/app-feat-x"
+}
+
+test_sem_submodulos_nao_mostra_a_linha() {
+  setup_local_repo
+  prepare_app feat/x
+  assert_eq 0 "$status"
+  case "$output" in *"Submódulos"*) fail "não deveria mencionar submódulos" ;; esac
+}
+
 # --- Resumo de stacks: monorepo e stacks sem guia ------------------------------
 # Publica arquivos no remoto (seed) antes do prepare: <caminho> <conteúdo> ...
 seed_files() {

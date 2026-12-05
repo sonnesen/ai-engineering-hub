@@ -150,6 +150,51 @@ test_recusa_remover_a_pasta_de_resultados() {
   assert_eq 1 "$status"; assert_exists "$WS/.sensors/wt"
 }
 
+# --- Submódulos ------------------------------------------------------------------
+# Repositório principal com submódulo "lib"; o workspace o inicializa como o prepare faz.
+setup_submodule() {
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+  git init -q --bare -b main "$TEST_TMP/lib.git"
+  git clone -q "$TEST_TMP/lib.git" "$TEST_TMP/lib-seed" 2>/dev/null
+  git -C "$TEST_TMP/lib-seed" commit -q --allow-empty -m lib
+  git -C "$TEST_TMP/lib-seed" push -q origin main
+  git -C "$TEST_TMP/seed" submodule add -q "$TEST_TMP/lib.git" lib 2>/dev/null
+  git -C "$TEST_TMP/seed" commit -qm submodulo
+  git -C "$TEST_TMP/seed" push -q origin main
+  git -C "$TEST_TMP/main" pull -q
+}
+commit_in_submodule() {  # <workspace>: commit no submódulo e o ponteiro no principal
+  git -C "$1/lib" commit -q --allow-empty -m "trabalho no submódulo"
+  git -C "$1" commit -qam "aponta lib"
+}
+
+test_worktree_com_submodulo_limpo_e_removida() {
+  setup_hub; setup_submodule; new_worktree b1 wt
+  git -C "$WS/wt" submodule update -q --init
+  run "$CLEANUP" "$WS/wt" --yes
+  assert_eq 0 "$status" "$output"; assert_not_exists "$WS/wt"
+}
+
+test_worktree_com_commit_nao_enviado_no_submodulo_e_recusada() {
+  setup_hub; setup_submodule; new_worktree b1 wt
+  git -C "$WS/wt" submodule update -q --init
+  commit_in_submodule "$WS/wt"
+  run "$CLEANUP" "$WS/wt" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/wt"
+  assert_contains "$output" "Commits em submódulos não enviados"
+  assert_contains "$output" "lib: "
+}
+
+test_clone_com_commit_nao_enviado_no_submodulo_e_recusado() {
+  setup_hub; setup_submodule; new_clone cl
+  git -C "$WS/cl" submodule update -q --init
+  commit_in_submodule "$WS/cl"
+  git -C "$WS/cl" push -q origin main
+  run "$CLEANUP" "$WS/cl" --yes
+  assert_eq 1 "$status"; assert_exists "$WS/cl"
+  assert_contains "$output" "Commits em submódulos não enviados"
+}
+
 # --- Colisão de nomes (feat/a-b e feat-a/b geram a mesma pasta) ----------------
 test_repo_branch_recusa_workspace_de_outra_branch_com_mesma_pasta() {
   setup_hub; new_worktree feat/a-b app-feat-a-b

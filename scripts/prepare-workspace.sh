@@ -10,6 +10,7 @@
 #      (se ausente), a branch de trabalho e o registro da worktree. Veja o README.
 #   2. Caso contrário, clona o repositório do GitHub via `gh repo clone`
 #      para workspace/<repo>-<branch> e cria a branch de trabalho.
+#   Nos dois modos, se houver .gitmodules, inicializa os submódulos (falha só avisa).
 #
 # Recusa como branch de trabalho main, master e a branch padrão do remoto (origin/HEAD,
 # ex.: develop), as mesmas que o hook de guardrails protege (AGENTS.md §4).
@@ -168,6 +169,21 @@ prepare_clone() {
   BASE_REF="$(git -C "$DEST" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo 'origin/HEAD')"
 }
 
+# --- Submódulos --------------------------------------------------------------
+# Nem worktree nem clone os trazem: sem eles o build de quem os usa quebra.
+SUBMODULES="sem submódulos"
+init_submodules() {
+  [[ -f "$DEST/.gitmodules" ]] || return 0
+  log "Inicializando submódulos (git submodule update --init --recursive)..."
+  if git -C "$DEST" submodule update --init --recursive; then
+    SUBMODULES="inicializados"
+  else
+    SUBMODULES="FALHOU ao inicializar"
+    warn "Não foi possível inicializar os submódulos (acesso ou rede). O build pode quebrar sem eles.
+       Tente de novo dentro do workspace: git submodule update --init --recursive"
+  fi
+}
+
 MODE=""
 BASE_REF=""
 if [[ -e "$LOCAL_REPO/.git" ]]; then
@@ -175,6 +191,7 @@ if [[ -e "$LOCAL_REPO/.git" ]]; then
 else
   prepare_clone
 fi
+init_submodules
 
 STACK="$(detect_stack "$DEST")"
 UNSUPPORTED="$(detect_unsupported "$DEST")"
@@ -200,6 +217,7 @@ cat <<EOF
   Branch      : $BRANCH_NAME (base: $BASE_REF)
   Caminho     : $DEST
 EOF
+[[ -f "$DEST/.gitmodules" ]] && echo "  Submódulos  : $SUBMODULES"
 if [[ -n "$MODULES" ]]; then
   echo "  Stack(s)    : desconhecida na raiz; módulos detectados:"
   while IFS= read -r line; do
