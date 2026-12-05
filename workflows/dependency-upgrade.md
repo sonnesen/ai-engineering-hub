@@ -7,7 +7,7 @@
 - [ ] Workspace: `scripts/prepare-workspace.sh <repo> build/upgrade-<alvo>`.
 - [ ] Guia da stack lido (`stacks/<stack>.md`; em Java, `java-core.md` + o guia do framework).
 - [ ] Escopo: quais dependências (ou "todas as patch/minor", ou um framework: "Spring Boot 2.7 → 3.x",
-      "Quarkus 2 → 3", "Micronaut 3 → 4").
+      "Spring Boot 3.x → 4.x", "Quarkus 2 → 3", "Micronaut 3 → 4").
 
 ## Passo 1 — Baseline verde
 
@@ -38,6 +38,31 @@ Ferramentas de migração automática são bem-vindas, mas seu resultado deve se
 - Quarkus: `quarkus update` (`./mvnw quarkus:update` ou `./gradlew quarkusUpdate`), que aplica receitas OpenRewrite;
 - Micronaut: receitas OpenRewrite de migração para o Micronaut 4;
 - demais stacks: `ruff --fix`, codemods.
+
+### Roteiro: Spring Boot 3.x → 4.x
+
+Uma etapa por commit (ou PR), cada uma com os sensores verdes antes da seguinte. Não pule direto da 3.5.x para a
+última 4.x: passe pela 4.0.x e depois por cada versão menor. Detalhes em
+`stacks/java-spring.md` §3.
+
+1. **Última 3.5.x primeiro**, removendo o uso de APIs depreciadas (o 4.0 as remove). Projeto em Boot < 3.5:
+   suba para a 3.5.x num PR anterior.
+2. **Pré-requisitos de plataforma**, se faltarem: Java 17+, Kotlin 2.2+, Gradle 8.14+; servidor Undertow trocado.
+3. **Versão do Boot para a 4.0.x mais recente**, com `spring-boot-properties-migrator` (escopo `runtime`) para
+   apontar propriedades renomeadas. Para o build voltar a compilar rápido, os starters `spring-boot-starter-classic`
+   e `spring-boot-starter-test-classic` podem entrar como passo intermediário.
+4. **Starters modulares**: troque os renomeados (`web` → `webmvc`, `aop` → `aspectj`, `oauth2-*` →
+   `security-oauth2-*`...), acrescente os de teste por tecnologia e retire os `-classic`.
+5. **Jackson 3**: imports `tools.jackson`, anotações e customizadores renomeados, propriedades
+   `spring.jackson.json.*`. Verifique a serialização (datas, nulls, enums) contra o contrato do Passo 1.
+6. **Testes**: `@MockBean`/`@SpyBean` → `@MockitoBean`/`@MockitoSpyBean` (pode ser feito ainda no 3.5.x, num
+   commit anterior); `@AutoConfigureMockMvc`/`@AutoConfigureRestTestClient` onde o `@SpringBootTest` usa um
+   cliente de teste.
+7. **Versões menores seguintes (4.1, 4.2...)**, uma por vez: cada uma remove o que a anterior depreciou. Zere os
+   avisos de depreciação antes de subir e leia a seção "Upgrading from Spring Boot 4.x" das notas da versão e o
+   *Configuration Changelog* (ex.: no 4.2, RabbitMQ passa a exigir `spring-boot-starter-rabbitmq`).
+8. **Limpeza**: retire o `spring-boot-properties-migrator`; JSpecify e recursos novos (versionamento de API,
+   clientes `@HttpExchange`, troca de `RestTemplate` por `RestClient`) só com pedido.
 
 ## Passo 3 — Atualização incremental
 

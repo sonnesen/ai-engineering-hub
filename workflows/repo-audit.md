@@ -47,6 +47,8 @@ Complete com os que o script não cobre (arquitetura, dependências vulneráveis
 
 ### 5. Dívida técnica
 - [ ] Versões desatualizadas/EOL (Java < 17, Spring Boot 2.x, Quarkus 2.x, Micronaut 3.x, Python < 3.10, Node sem LTS).
+  Spring Boot 3.x já tem sucessor (4.x): registre a migração como dívida e confira o suporte da linha em uso
+  em spring.io/projects/spring-boot (não presuma a data de fim).
   Framework Java ainda em `javax.*` indica migração pendente para `jakarta.*`.
 - [ ] Code smells recorrentes (ver `workflows/refactor-legacy.md`): classes deus, duplicação, lógica em controllers.
 - [ ] `TODO`/`FIXME`/`@Deprecated` (`git grep -nE "TODO|FIXME|HACK"`).
@@ -90,7 +92,7 @@ Complete com os que o script não cobre (arquitetura, dependências vulneráveis
 ## Plano de ação sugerido
 1. <quick wins>
 2. <médio prazo — ex.: workflows/refactor-legacy.md em X>
-3. <longo prazo — ex.: workflows/dependency-upgrade.md para Spring Boot 3>
+3. <longo prazo — ex.: workflows/dependency-upgrade.md para Spring Boot 4>
 ```
 
 Entregue o relatório ao usuário (na conversa ou em arquivo fora de `workspace/`, se solicitado).
