@@ -109,7 +109,8 @@ plan_node() {  # <typescript|javascript>
 
   if [[ "$1" == "typescript" ]]; then
     if [[ -n "$(pkg_script typecheck)" ]]; then sensor "Tipos" "$pm run typecheck"
-    else sensor "Tipos" "$exec_cmd tsc --noEmit"; fi
+    elif has_file tsconfig.json; then sensor "Tipos" "$exec_cmd tsc --noEmit"
+    else skip "Tipos" "sem script typecheck nem tsconfig.json na raiz"; fi
   elif [[ -n "$(pkg_script typecheck)" ]]; then
     sensor "Tipos" "$pm run typecheck"
   elif has_file jsconfig.json && grep -qs '"checkJs"[[:space:]]*:[[:space:]]*true' "$DIR/jsconfig.json"; then

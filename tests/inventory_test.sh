@@ -50,7 +50,9 @@ test_inventario_completo() {
   assert_contains "$(row api)" "| api | java-spring | $recent | 1 | GitHub Actions | 1 arq. | 2/4 | alterações locais |"
   assert_contains "$(row antigo)" "| antigo | python | 2020-01-15 | 0 | não | não | 0/4 |"
   assert_contains "$(row mono)" "| mono | monorepo: java-spring, typescript | $recent | 1 | não | 1 arq. |"
-  assert_contains "$(row mono)" "| 2/9 |  |"   # sensores somados dos módulos; observações só da raiz
+  # Sensores somados dos módulos; observações só da raiz. web/ não tem tsconfig.json nem script typecheck:
+  # "Tipos" não conta como configurado (tsc --noEmit falharia sem tsconfig).
+  assert_contains "$(row mono)" "| 1/9 |  |"
   assert_contains "$(row carteira)" "| carteira | go (sem guia) | 2024-05-01 | 0 | não | não | - |"
 
   assert_contains "$output" "| java-spring | 1 |"
