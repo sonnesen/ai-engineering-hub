@@ -38,6 +38,7 @@ ai-engineering-hub/
 │   ├── run-sensors.sh        # roda os sensores da stack e resume para o PR
 │   ├── list-workspaces.sh    # lista os workspaces: pendências, PR, sensores
 │   ├── inventory.sh          # inventário dos repositórios locais (somente leitura)
+│   ├── doctor.sh             # confere os pré-requisitos e se o hook de guardrails responde
 │   ├── test.sh               # roda todas as verificações do Hub
 │   └── lib/
 │       ├── config.sh         # LOCAL_REPOS_DIR/GITHUB_OWNER (.env e padrões)
@@ -143,7 +144,8 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | Escrita em `workspace/` | permitida | §1 |
 | Escrita em `workspace/` que **acrescenta** marcador que desliga sensor (`@Disabled`, `@Ignore`, `@pytest.mark.skip`/`xfail`, `# type: ignore`, `# noqa`, `it.skip`/`.only`, `xit`, `eslint-disable`, `@ts-ignore`, `istanbul ignore`, `NOSONAR`, `<skipTests>true`, `ignoreFailures = true`...) | pede confirmação | §4 |
 | Escrita (Edit/Write ou via Bash) em `workspace/` em **CI** (`.github/workflows/`, `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/`, `azure-pipelines*.yml`...), **migration/schema** (`db/migration/`, `db/changelog/`, `migrations/`, `alembic/versions/`, Liquibase, Flyway, `schema.prisma`, `schema.sql`) ou **contrato** (`openapi*`/`swagger*`/`asyncapi*`, `*.proto`, `*.avsc`/`.avdl`, `*.graphql(s)`, `*.wsdl`); ignora `target/`, `build/`, `out/`, `node_modules/` | pede confirmação | §4 |
-| Edit/Write em `workspace/` que **acrescenta dependência** a `pom.xml`, `*.gradle(.kts)`, `*.versions.toml`, `package.json`, `pyproject.toml` (PEP 621, grupos, Poetry) ou `requirements*.txt`. O hook compara o arquivo inteiro antes e depois; trocar a versão de uma dependência existente segue | pede confirmação | §4 |
+| Edit/Write em `workspace/` que **acrescenta dependência** a `pom.xml`, `*.gradle(.kts)`, `*.versions.toml`, `package.json`, `pyproject.toml` (PEP 621, grupos, Poetry), `Pipfile` ou `requirements*.txt`. O hook compara o arquivo inteiro antes e depois; trocar a versão de uma dependência existente segue | pede confirmação | §4 |
+| Escrita via Bash (`sed -i`, `>>`, `tee`...) em `workspace/` num desses manifestos: o hook não consegue comparar antes e depois, então pede confirmação mesmo para trocar versão (prefira Edit/Write) | pede confirmação | §4 |
 | Adicionar pacote: `npm`/`pnpm`/`bun install` ou `add <pacote>`, `yarn add`, `uv add`, `poetry add` (instalar o que já está no manifesto segue) | pede confirmação | §4 |
 | `scripts/run-sensors.sh` num workspace (ou módulo) cuja última execução atingiu o limite de 3 tentativas (`limite.tsv`), mesmo no allowlist; `--dry-run` segue | pede confirmação | §4 |
 | Escrita em arquivo do Hub com o Hub numa branch protegida | **negada** | §6 |
@@ -171,7 +173,7 @@ Quando uma ação é negada e também pede confirmação no mesmo comando, a neg
 
 **Permissões pré-aprovadas.** O `.claude/settings.json` libera sem pedido de permissão os scripts do Hub, quando
 chamados pelo caminho relativo à raiz: `scripts/test.sh`, `tests/run.sh`, `scripts/prepare-workspace.sh`,
-`scripts/run-sensors.sh`, `scripts/cleanup-workspace.sh`, `scripts/list-workspaces.sh` e `scripts/inventory.sh`. O hook continua valendo para eles (ex.: `--force` no
+`scripts/run-sensors.sh`, `scripts/cleanup-workspace.sh`, `scripts/list-workspaces.sh`, `scripts/inventory.sh` e `scripts/doctor.sh`. O hook continua valendo para eles (ex.: `--force` no
 cleanup pede confirmação). Atenção: o `run-sensors.sh` executa o build e os testes do repositório alvo, ou seja,
 código desse repositório. O `tests/check-docs.sh` confere que todo script liberado existe.
 
@@ -184,12 +186,13 @@ Limitações:
 - CI, migrations e contratos são reconhecidos pelo caminho. Mudança de API pública no código (assinatura de
   controller, DTO, tipo exportado) não é detectada: fica para a revisão do diff e para a validação de contrato
   do workflow.
-- Dependência nova só é detectada em Edit/Write e nos comandos de "add" listados. Via `sed` num manifesto, não.
-  O `Pipfile` (Pipenv) também não é verificado.
-  Em `pyproject.toml` e `*.versions.toml`, a comparação usa `tomllib` (Python ≥ 3.11); com Python mais antigo,
-  esses dois arquivos não são verificados.
+- Dependência nova é detectada em Edit/Write, nos comandos de "add" listados e na escrita via Bash num manifesto
+  (pelos comandos da heurística acima; um script que reescreve o manifesto não é visto).
+  Em `pyproject.toml`, `Pipfile` e `*.versions.toml`, a comparação usa `tomllib` (Python ≥ 3.11); com Python
+  mais antigo, o Edit/Write desses arquivos não é verificado.
 - Vale só para o Claude Code aberto na raiz do Hub; outros agentes seguem apenas o `AGENTS.md`.
 - Se o hook falhar (ex.: sem `python3`), a ferramenta segue sem verificação: requer `python3` ≥ 3.9.
+  O `scripts/doctor.sh` confere isso enviando ao hook um `git push --force` sintético, que deve ser negado.
 - Novas configurações em `.claude/` passam a valer ao reiniciar a sessão ou abrir `/hooks`.
 
 ## Pré-requisitos
@@ -198,7 +201,11 @@ Limitações:
   `cleanup-workspace.sh` checam a versão antes de agir e param com uma mensagem clara se ela for antiga.
 - [GitHub CLI](https://cli.github.com/) autenticado: `gh auth login`
 - `python3` ≥ 3.9 (hook de guardrails do Claude Code)
+- `bash` ≥ 4 e `timeout`/`realpath` (coreutils; no macOS, `brew install bash coreutils`)
 - Toolchains das stacks que for manipular (JDK, Python/uv, Node)
+
+Para conferir tudo de uma vez (somente leitura): `scripts/doctor.sh` (`--no-gh` pula a checagem do login no
+GitHub). Ele sai com `1` se algum pré-requisito falhar; avisos (ex.: Python < 3.11, sem `shellcheck`) não contam.
 
 ## Configuração
 
@@ -229,6 +236,9 @@ Para conferir os valores em uso: `scripts/prepare-workspace.sh --help`.
 ## Uso dos scripts
 
 ```bash
+# Confere os pré-requisitos (git, gh, python3, hook de guardrails, .env) — somente leitura
+scripts/doctor.sh
+
 # Cria workspace isolado (worktree se o repo existir localmente; clone via gh caso contrário)
 scripts/prepare-workspace.sh <repo> <branch>
 scripts/prepare-workspace.sh bookstore refactor/order-service
@@ -400,12 +410,12 @@ o estado reflete o último `fetch` de cada repositório.
 ## Testes e CI
 
 `scripts/test.sh` roda todas as verificações do Hub — as mesmas que o CI (`.github/workflows/ci.yml`) roda em
-cada PR e em cada push na `master`:
+cada PR e em cada push na `master`, com Python 3.9 (mínimo do hook), 3.11 (primeira com `tomllib`) e a mais recente:
 
 | Verificação | O que cobre |
 |---|---|
 | `shellcheck` | scripts e testes de shell (obrigatório no CI; local, roda se instalado) |
-| `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh`, `run-sensors.sh` e `list-workspaces.sh` (com ferramentas falsas) e `inventory.sh` |
+| `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh`, `run-sensors.sh`, `list-workspaces.sh` e `doctor.sh` (com ferramentas falsas) e `inventory.sh` |
 | `tests/test_guardrails.py` | decisões do hook de guardrails (permitida, negada, pede confirmação) |
 | `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink, actions do CI fixadas por SHA, scripts do allowlist existem |
 

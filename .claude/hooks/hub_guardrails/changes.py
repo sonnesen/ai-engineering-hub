@@ -166,8 +166,23 @@ def deps_version_catalog(text):
     return {f"{table}.{key}" for table in ("libraries", "plugins", "bundles") for key in data.get(table, {})}
 
 
+PIPFILE_NON_PACKAGE_TABLES = {"source", "requires", "pipenv", "scripts"}
+
+
+def deps_pipfile(text):
+    """Pipenv: [packages], [dev-packages] e categorias próprias (qualquer outra tabela de pacotes)."""
+    try:
+        import tomllib
+        data = tomllib.loads(text)
+    except Exception:  # sem tomllib (< 3.11) ou TOML inválido no meio da edição
+        return None
+    return {f"{table} {normalize_py(name)}" for table, entries in data.items()
+            if table not in PIPFILE_NON_PACKAGE_TABLES and isinstance(entries, dict) for name in entries}
+
+
 DEPENDENCY_MANIFESTS = [
     (re.compile(r"(?:^|/)pyproject\.toml$"), deps_pyproject),
+    (re.compile(r"(?:^|/)Pipfile$"), deps_pipfile),
     (re.compile(r"(?:^|/)requirements[^/]*\.(?:txt|in)$"), deps_requirements),
     (re.compile(r"(?:^|/)package\.json$"), deps_package_json),
     (re.compile(r"(?:^|/)pom\.xml$"), deps_pom),
@@ -194,3 +209,17 @@ def check_new_dependencies(tool_input, path):
         decide("ask",
                f"AGENTS.md §4: a edição de {path} acrescenta dependência ({shown}). Dependência nova só com "
                f"justificativa no PR; confirme que é necessária (atualizar versão não pede confirmação).")
+
+
+def dependency_manifest(path):
+    rel = workspace_relative(path)
+    return bool(rel) and any(pattern.search(rel) for pattern, _ in DEPENDENCY_MANIFESTS)
+
+
+def check_manifest_bash_write(path):
+    """Escrita via Bash num manifesto: não dá para comparar antes e depois, então pede confirmação."""
+    if dependency_manifest(path):
+        decide("ask",
+               f"AGENTS.md §4: o comando escreve em {path}, manifesto de dependências, sem que o hook possa "
+               f"conferir se acrescenta dependência. Prefira Edit/Write (verificados); dependência nova só com "
+               f"justificativa no PR.")

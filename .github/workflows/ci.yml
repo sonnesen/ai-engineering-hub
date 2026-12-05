@@ -10,11 +10,24 @@ permissions:
 
 jobs:
   test:
-    name: Scripts, hook e documentação
-    runs-on: ubuntu-latest
+    name: Scripts, hook e documentação (Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9: mínimo do hook (README; Python do sistema no macOS com Xcode CLT), que o setup-python
+        # só oferece até o Ubuntu 24.04; 3.11: primeira com tomllib; 3.x: a mais recente.
+        include:
+          - { python: "3.9", os: ubuntu-24.04 }
+          - { python: "3.11", os: ubuntu-latest }
+          - { python: "3.x", os: ubuntu-latest }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
 
       - name: Versões das ferramentas
         run: |

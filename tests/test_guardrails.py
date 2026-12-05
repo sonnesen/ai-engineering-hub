@@ -6,6 +6,7 @@ Cada teste envia um evento PreToolUse ao script (como o Claude Code faz) e confe
 decisão: "segue" (sem saída), "deny" ou "ask". O ambiente é isolado: um Hub e uma pasta
 $LOCAL_REPOS_DIR temporários, e HOME temporário.
 """
+import importlib.util
 import json
 import os
 import shutil
@@ -18,6 +19,7 @@ from pathlib import Path
 # barraria os commits do Hub que tocam estas linhas.
 FAKE_AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
 FAKE_PRIVATE_KEY_HEADER = "-----BEGIN OPENSSH " + "PRIVATE KEY-----"
+HAS_TOMLLIB = importlib.util.find_spec("tomllib") is not None  # Python >= 3.11
 HOOK = Path(__file__).resolve().parent.parent / ".claude" / "hooks" / "guardrails.py"
 GIT_ENV = {
     "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.com",
@@ -38,7 +40,11 @@ def git_init(path, branch, default_branch=None):
 
 class GuardrailsTest(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
+        # addCleanup (e não tearDown): os testes que chamam self.setUp() de novo, para um
+        # repositório limpo por subTest, também têm o diretório anterior removido.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self._tmp = tmp
         root = Path(self._tmp.name).resolve()
         self.projects = root / "projects"           # $LOCAL_REPOS_DIR
         self.hub = self.projects / "hub"            # Hub (dentro de LOCAL_REPOS_DIR, como no uso real)
@@ -53,9 +59,6 @@ class GuardrailsTest(unittest.TestCase):
         git_init(self.ws_feat, "feat/x", default_branch="main")
         self.ws_develop = self.hub / "workspace" / "repo-develop"  # branch padrão: develop
         git_init(self.ws_develop, "develop", default_branch="develop")
-
-    def tearDown(self):
-        self._tmp.cleanup()
 
     # --- auxiliares ---------------------------------------------------------
     def decide(self, tool, tool_input, cwd=None):
@@ -485,11 +488,16 @@ class GuardrailsTest(unittest.TestCase):
              '[tool.poetry.dependencies]\npython = "^3.12"\n\n[tool.poetry.group.dev.dependencies]\npytest = "*"\n',
              "pytest"),
             ("requirements-dev.txt", "pytest==8\n", "pytest==8\nhypothesis>=6\n", "hypothesis"),
+            ("Pipfile", '[packages]\nflask = "*"\n', '[packages]\nflask = "*"\n\n[dev-packages]\npytest = "*"\n',
+             "dev-packages pytest"),
+            ("api/Pipfile", '[packages]\nflask = "*"\n', '[packages]\nflask = "*"\nRequests = "*"\n', "packages requests"),
         ]
         for name, before, after, dep in casos:
             with self.subTest(name=name, dep=dep):
                 decision = self.manifest(name, before, after)
-                self.assertEqual(decision, "ask")
+                # Sem tomllib (Python < 3.11), arquivos TOML (inclusive o Pipfile) não são verificados (README).
+                esperado = "segue" if name.endswith((".toml", "Pipfile")) and not HAS_TOMLLIB else "ask"
+                self.assertEqual(decision, esperado)
 
     def test_trocar_versao_ou_editar_outra_parte_do_manifesto_segue(self):
         casos = [
@@ -509,6 +517,24 @@ class GuardrailsTest(unittest.TestCase):
         for name, before, after in casos:
             with self.subTest(name=name, after=after):
                 self.assertEqual(self.manifest(name, before, after), "segue")
+
+    def test_trocar_versao_no_pipfile_segue(self):
+        before = '[[source]]\nurl = "https://pypi.org/simple"\nname = "pypi"\n\n[packages]\nflask = "==2.0"\n' \
+                 '\n[requires]\npython_version = "3.12"\n'
+        after = before.replace('"==2.0"', '"==3.0"').replace('"3.12"', '"3.13"')
+        self.assertEqual(self.manifest("Pipfile", before, after), "segue")
+
+    def test_escrita_via_bash_em_manifesto_pede_confirmacao(self):
+        for command in ("sed -i 's/<\\/dependencies>/<dependency>x<\\/dependency>&/' pom.xml",
+                        "echo 'requests' >> requirements.txt", "tee -a api/Pipfile < extra.toml",
+                        "sed -i 's/18/19/' package.json", "perl -i -pe 's/a/b/' build.gradle.kts"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=self.ws_feat), "ask")
+
+    def test_escrita_via_bash_fora_de_manifesto_segue(self):
+        for command in ("echo x > notas.txt", "sed -i 's/a/b/' src/pom.xml.bak", "touch node_modules/x/package.json"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=self.ws_feat), "segue")
 
     def test_edit_parcial_do_manifesto_compara_o_arquivo_inteiro(self):
         (self.ws_feat / "package.json").write_text('{\n  "dependencies": {\n    "react": "^18"\n  }\n}\n')
