@@ -273,7 +273,9 @@ scripts/list-workspaces.sh            # --no-pr para não consultar o GitHub
 scripts/inventory.sh > inventario.md
 ```
 
-- Branches com `/` viram `-` no nome da pasta: `workspace/bookstore-refactor-order-service`.
+- Branches com `/` viram `-` no nome da pasta: `workspace/bookstore-refactor-order-service`. Por isso branches
+  distintas podem gerar a mesma pasta (`feat/a-b` e `feat-a/b`): o `prepare` recusa a segunda branch com "Colisão de
+  nomes", e o `cleanup <repo> <branch>` só remove a pasta se ela for mesmo o workspace daquela branch.
 - `main`/`master` e a branch padrão do remoto (para onde `origin/HEAD` aponta, ex.: `develop`) são recusadas como
   branch de trabalho, como no hook. No modo clone a branch padrão só é conhecida depois do clone: ele é descartado.
 - Se o repositório tiver `.gitmodules`, os submódulos são inicializados (`git submodule update --init --recursive`)

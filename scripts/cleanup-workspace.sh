@@ -80,6 +80,15 @@ esac
 [[ "$(dirname "$TARGET_REAL")" == "$WS_REAL" ]] \
   || die "Recusado: informe a raiz do workspace (workspace/<repo>-<branch>), não um subdiretório."
 
+# Branches diferentes podem gerar a mesma pasta ('/' vira '-': feat/a-b e feat-a/b → <repo>-feat-a-b).
+# Com <repo> <branch>, só remove se a pasta for mesmo dessa branch.
+if [[ ${#ARGS[@]} -eq 2 && -e "$TARGET_REAL/.git" ]]; then
+  WORKSPACE_BRANCH="$(git -C "$TARGET_REAL" branch --show-current 2>/dev/null || true)"
+  if [[ -n "$WORKSPACE_BRANCH" && "$WORKSPACE_BRANCH" != "${ARGS[1]}" ]]; then
+    die "Recusado: $TARGET_REAL é o workspace da branch '$WORKSPACE_BRANCH', não de '${ARGS[1]}' (nomes que geram a mesma pasta). Para removê-lo, use: $(basename "$0") ${ARGS[0]} $WORKSPACE_BRANCH"
+  fi
+fi
+
 # Resultados do scripts/run-sensors.sh deste workspace (workspace/.sensors/<workspace>).
 remove_sensor_results() {
   local results

@@ -195,3 +195,16 @@ test_clone_com_commit_nao_enviado_no_submodulo_e_recusado() {
   assert_contains "$output" "Commits em submódulos não enviados"
 }
 
+# --- Colisão de nomes (feat/a-b e feat-a/b geram a mesma pasta) ----------------
+test_repo_branch_recusa_workspace_de_outra_branch_com_mesma_pasta() {
+  setup_hub; new_worktree feat/a-b app-feat-a-b
+  run "$CLEANUP" app feat-a/b --yes
+  assert_eq 1 "$status"; assert_exists "$WS/app-feat-a-b"
+  assert_contains "$output" "workspace da branch 'feat/a-b'"
+}
+
+test_repo_branch_remove_workspace_da_propria_branch() {
+  setup_hub; new_worktree feat/a-b app-feat-a-b
+  run "$CLEANUP" app feat/a-b --yes
+  assert_eq 0 "$status"; assert_not_exists "$WS/app-feat-a-b"
+}

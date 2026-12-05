@@ -82,9 +82,17 @@ LOCAL_REPO="$LOCAL_REPOS_DIR/$REPO_NAME"
 
 mkdir -p "$WORKSPACE_DIR"
 
-[[ ! -e "$DEST" ]] \
-  || die "Workspace já existe: $DEST
+if [[ -e "$DEST" ]]; then
+  # Branches diferentes podem gerar a mesma pasta ('/' vira '-': feat/a-b e feat-a/b).
+  existing_branch=""
+  [[ -e "$DEST/.git" ]] && existing_branch="$(git -C "$DEST" branch --show-current 2>/dev/null || true)"
+  if [[ -n "$existing_branch" && "$existing_branch" != "$BRANCH_NAME" ]]; then
+    die "Colisão de nomes: $DEST já é o workspace da branch '$existing_branch',
+       e '$BRANCH_NAME' geraria a mesma pasta. Escolha outro nome de branch."
+  fi
+  die "Workspace já existe: $DEST
        Reutilize-o ou remova com: scripts/cleanup-workspace.sh $REPO_NAME $BRANCH_NAME"
+fi
 
 # A branch padrão do remoto (para onde origin/HEAD aponta, ex.: develop) também é protegida,
 # como no hook de guardrails (AGENTS.md §4): trabalhar nela levaria a commit/push proibidos.
