@@ -274,7 +274,8 @@ scripts/inventory.sh > inventario.md
 ```
 
 - Branches com `/` viram `-` no nome da pasta: `workspace/bookstore-refactor-order-service`.
-- `main`/`master` são recusadas como branch de trabalho.
+- `main`/`master` e a branch padrão do remoto (para onde `origin/HEAD` aponta, ex.: `develop`) são recusadas como
+  branch de trabalho, como no hook. No modo clone a branch padrão só é conhecida depois do clone: ele é descartado.
 
 **O que o modo *worktree* muda no seu repositório local.** A worktree compartilha o `.git` do seu
 clone, então o `prepare-workspace.sh` mexe nele, mas **não** nos seus arquivos:

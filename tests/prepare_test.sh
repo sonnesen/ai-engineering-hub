@@ -218,6 +218,71 @@ test_worktree_define_origin_head_quando_ausente() {
   assert_eq "origin/main" "$(git -C "$APP" symbolic-ref --short refs/remotes/origin/HEAD)"
 }
 
+# --- Branch padrão do remoto (ex.: develop) é protegida ------------------------
+# Torna develop a branch padrão do remoto (HEAD do bare) e a reflete no repositório local.
+use_develop_as_default() {
+  git -C "$TEST_TMP/seed" push -q origin main:develop
+  git -C "$ORIGIN" symbolic-ref HEAD refs/heads/develop
+  git -C "$APP" fetch -q origin
+  git -C "$APP" remote set-head origin --auto >/dev/null
+}
+
+test_worktree_recusa_a_branch_padrao_do_remoto() {
+  setup_local_repo; use_develop_as_default
+  prepare_app develop
+  assert_eq 1 "$status"
+  assert_contains "$output" "'develop' é a branch padrão do remoto"
+  assert_not_exists "$FAKE_HUB/workspace/app-develop"
+  assert_eq 1 "$(git -C "$APP" worktree list | wc -l | tr -d ' ')" "nenhuma worktree deveria ter sido criada"
+}
+
+test_worktree_aceita_main_quando_nao_e_a_padrao_mas_continua_recusando_pelo_nome() {
+  setup_local_repo; use_develop_as_default
+  prepare_app main
+  assert_eq 1 "$status"; assert_contains "$output" "Proibido trabalhar diretamente em 'main'"
+  prepare_app feat/x
+  assert_eq 0 "$status"
+  assert_contains "$output" "base: origin/develop"
+}
+
+# --- Modo clone (gh falso que clona do remoto local) ---------------------------
+setup_clone() {
+  setup_local_repo
+  rm -rf "$APP"                                  # sem repositório local: modo clone
+  mkdir -p "$TEST_TMP/bin"
+  cat > "$TEST_TMP/bin/gh" <<FAKE
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "auth status") exit 0 ;;
+  "repo clone") exec git clone -q "$ORIGIN" "\$4" ;;
+esac
+exit 1
+FAKE
+  chmod +x "$TEST_TMP/bin/gh"
+}
+prepare_clone() {  # <branch>
+  run env PATH="$TEST_TMP/bin:$PATH" LOCAL_REPOS_DIR="$TEST_TMP/projetos" GITHUB_OWNER=dono \
+    "$FAKE_HUB/scripts/prepare-workspace.sh" app "$1"
+}
+
+test_clone_cria_workspace_na_branch_de_trabalho() {
+  setup_clone
+  prepare_clone feat/x
+  assert_eq 0 "$status" "$output"
+  assert_contains "$output" "Modo        : clone"
+  assert_eq "feat/x" "$(git -C "$FAKE_HUB/workspace/app-feat-x" branch --show-current)"
+}
+
+test_clone_recusa_a_branch_padrao_e_descarta_o_clone() {
+  setup_clone
+  git -C "$TEST_TMP/seed" push -q origin main:develop
+  git -C "$ORIGIN" symbolic-ref HEAD refs/heads/develop
+  prepare_clone develop
+  assert_eq 1 "$status"
+  assert_contains "$output" "'develop' é a branch padrão do remoto"
+  assert_not_exists "$FAKE_HUB/workspace/app-develop"
+}
+
 # --- Resumo de stacks: monorepo e stacks sem guia ------------------------------
 # Publica arquivos no remoto (seed) antes do prepare: <caminho> <conteúdo> ...
 seed_files() {
