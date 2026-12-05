@@ -41,6 +41,9 @@ Apresente o plano (ordem dos passos) antes de começar, se a refatoração for g
 3. Rode os testes novos: devem passar **sem** alteração no código de produção.
 4. Commit separado: `test: adiciona testes de caracterização para <alvo>`.
 
+Medição de cobertura sem ferramenta configurada, escolha de alvos e testes determinísticos:
+`workflows/test-coverage.md`.
+
 ## Passo 4 — Refatoração em passos pequenos
 
 Para **cada** refatoração:

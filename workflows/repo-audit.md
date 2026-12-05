@@ -30,7 +30,8 @@
 ### 3. Testes e cobertura
 - [ ] Existem testes? Quantos, de que tipo (unitário/integração/e2e)?
 - [ ] Todos passam? Tempo de execução?
-- [ ] Cobertura (se mensurável) e módulos críticos sem testes.
+- [ ] Cobertura (se mensurável) e módulos críticos sem testes. Sem ferramenta de cobertura no projeto, meça
+      sem salvar dependência (veja `workflows/test-coverage.md`, Passo 1).
 
 ### 4. Sensores ausentes
 `scripts/run-sensors.sh <pasta> --dry-run` lista o plano da stack: o que aparece como "não configurado" é sensor ausente.
@@ -90,7 +91,7 @@ Complete com os que o script não cobre (arquitetura, dependências vulneráveis
 <lista>
 
 ## Plano de ação sugerido
-1. <quick wins>
+1. <quick wins — ex.: workflows/test-coverage.md em <módulo crítico sem testes>>
 2. <médio prazo — ex.: workflows/refactor-legacy.md em X>
 3. <longo prazo — ex.: workflows/dependency-upgrade.md para Spring Boot 4>
 ```
