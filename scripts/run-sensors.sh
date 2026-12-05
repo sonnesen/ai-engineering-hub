@@ -10,6 +10,11 @@
 # Não instala dependências, não roda builds nativos (só se pedidos ou no CI, ver
 # guias de framework) e só executa em pastas dentro de workspace/ (--dry-run: qualquer pasta).
 #
+# Organização: este arquivo trata argumentos, executa o plano e imprime a tabela; o resto fica em lib/:
+#   sensors-plan.sh     plano por stack (Java, Python, TypeScript/JavaScript)
+#   sensors-metrics.sh  contagem de testes e % de cobertura (logs, JUnit XML, JaCoCo)
+#   sensors-compare.sh  sequência de falhas (limite de 3 tentativas) e regressões x baseline
+#
 # Uso:
 #   scripts/run-sensors.sh [<pasta>] [--baseline <execução>] [--dry-run] [--timeout <min>]
 #
@@ -92,133 +97,14 @@ fi
 
 # shellcheck source=lib/detect-stack.sh
 source "$HUB_ROOT/scripts/lib/detect-stack.sh"
+# shellcheck source=lib/sensors-plan.sh
+source "$HUB_ROOT/scripts/lib/sensors-plan.sh"
+# shellcheck source=lib/sensors-metrics.sh
+source "$HUB_ROOT/scripts/lib/sensors-metrics.sh"
+# shellcheck source=lib/sensors-compare.sh
+source "$HUB_ROOT/scripts/lib/sensors-compare.sh"
 
 # --- Plano -------------------------------------------------------------------
-# Cada sensor: nome, comando (vazio = não executado) e motivo quando não executado.
-P_NAME=() P_CMD=() P_SKIP=()
-GROUP=""  # rótulo da stack, usado quando há mais de uma
-sensor() { P_NAME+=("$1${GROUP:+ ($GROUP)}"); P_CMD+=("$2"); P_SKIP+=(""); }
-skip()   { P_NAME+=("$1${GROUP:+ ($GROUP)}"); P_CMD+=(""); P_SKIP+=("$2"); }
-
-has_file() { local f; for f in "$@"; do compgen -G "$DIR/$f" >/dev/null && return 0; done; return 1; }
-
-# Java (stacks/java-core.md §4; os guias de framework só acrescentam sensores nativos, não rodados aqui).
-plan_java() {
-  local tool
-  if has_file pom.xml; then
-    if [[ -x "$DIR/mvnw" ]]; then tool="./mvnw"; else tool="mvn"; warn "Sem ./mvnw: usando mvn (registre como dívida)."; fi
-    java_build_contains "$DIR" spotless   && sensor "Formatação" "$tool -B spotless:check"   || skip "Formatação" "sem Spotless no build"
-    java_build_contains "$DIR" checkstyle && sensor "Estilo" "$tool -B checkstyle:check"     || skip "Estilo" "sem Checkstyle no build"
-    sensor "Build + testes" "$tool -B clean verify"
-    java_build_contains "$DIR" jacoco     && sensor "Cobertura" "$tool -B jacoco:report"     || skip "Cobertura" "sem JaCoCo no build"
-  else
-    if [[ -x "$DIR/gradlew" ]]; then tool="./gradlew"; else tool="gradle"; warn "Sem ./gradlew: usando gradle (registre como dívida)."; fi
-    java_build_contains "$DIR" spotless   && sensor "Formatação" "$tool spotlessCheck"       || skip "Formatação" "sem Spotless no build"
-    java_build_contains "$DIR" checkstyle && sensor "Estilo" "$tool checkstyleMain checkstyleTest" || skip "Estilo" "sem Checkstyle no build"
-    sensor "Build + testes" "$tool check"
-    java_build_contains "$DIR" jacoco     && sensor "Cobertura" "$tool jacocoTestReport"     || skip "Cobertura" "sem JaCoCo no build"
-  fi
-}
-
-# Python (stacks/python.md §4): via uv/poetry quando houver lockfile.
-py_uses() {
-  grep -qsi -e "$1" "$DIR"/pyproject.toml "$DIR"/requirements*.txt "$DIR"/setup.cfg "$DIR"/tox.ini "$DIR"/Pipfile \
-    "$DIR"/ruff.toml "$DIR"/.ruff.toml "$DIR"/mypy.ini "$DIR"/pytest.ini "$DIR"/poetry.lock "$DIR"/uv.lock
-}
-plan_python() {
-  local run=""
-  if has_file uv.lock; then run="uv run "; elif has_file poetry.lock; then run="poetry run "
-  elif has_file Pipfile.lock; then run="pipenv run "; fi
-  if py_uses ruff || has_file ruff.toml .ruff.toml; then
-    sensor "Lint" "${run}ruff check ."
-    sensor "Formatação" "${run}ruff format --check ."
-  else
-    skip "Lint" "sem ruff configurado"
-    if py_uses black; then sensor "Formatação" "${run}black --check ."; else skip "Formatação" "sem ruff/black configurado"; fi
-  fi
-  if py_uses mypy || has_file mypy.ini; then sensor "Tipos" "${run}mypy ."; else skip "Tipos" "sem mypy configurado"; fi
-  local py="${run:+${run}python}" tests=""
-  py="${py:-python3}"
-  if py_uses pytest || has_file pytest.ini conftest.py tests/conftest.py; then
-    if py_uses pytest-cov; then
-      sensor "Testes + cobertura" "${run}pytest --cov --cov-report=term-missing"
-    else
-      sensor "Testes" "${run}pytest"
-      skip "Cobertura" "sem pytest-cov"
-    fi
-    return
-  fi
-  # Sem pytest: o runner de testes do Django ou o unittest da biblioteca padrão.
-  if has_file manage.py && { py_uses django || grep -qs DJANGO_SETTINGS_MODULE "$DIR/manage.py"; }; then
-    tests="manage.py test"
-  elif py_has_unittest_tests; then
-    tests="-m unittest discover"
-    local d
-    for d in tests test; do  # pasta de testes sem __init__.py: o discover a partir da raiz não a acha
-      if [[ -d "$DIR/$d" && ! -f "$DIR/$d/__init__.py" ]] && compgen -G "$DIR/$d/test*.py" >/dev/null; then
-        tests="-m unittest discover -s $d"; break
-      fi
-    done
-  fi
-  if [[ -z "$tests" ]]; then
-    skip "Testes" "sem pytest, Django nem testes unittest"
-  elif py_uses '^coverage\b' || py_uses '"coverage[[>=<~!" ]' || has_file .coveragerc; then
-    sensor "Testes + cobertura" "${run}coverage run $tests && ${run}coverage report"
-  else
-    sensor "Testes" "$py $tests"
-    skip "Cobertura" "sem coverage"
-  fi
-}
-
-# Arquivos test*.py que usam unittest, fora de ambientes virtuais e dependências.
-py_has_unittest_tests() {
-  grep -rlqs --include='test*.py' --exclude-dir={.git,.venv,venv,env,node_modules,site-packages,build,dist} \
-    -e 'import unittest' -e 'from unittest' -e 'unittest.TestCase' "$DIR"
-}
-
-# TypeScript/JavaScript (stacks/typescript.md e javascript.md §4): scripts do package.json primeiro.
-pkg_script() {  # imprime o script <nome> do package.json (vazio se não existir)
-  python3 -c 'import json,sys
-try: print(json.load(open(sys.argv[1])).get("scripts",{}).get(sys.argv[2],""))
-except Exception: pass' "$DIR/package.json" "$1"
-}
-pkg_has_dep() { grep -qs "\"$1\"[[:space:]]*:" "$DIR/package.json"; }
-plan_node() {  # <typescript|javascript>
-  local pm exec_cmd test_script
-  if has_file pnpm-lock.yaml; then pm="pnpm"; exec_cmd="pnpm exec"
-  elif has_file yarn.lock; then pm="yarn"; exec_cmd="yarn"
-  elif has_file bun.lockb bun.lock; then pm="bun"; exec_cmd="bunx"
-  else pm="npm"; exec_cmd="npm exec --no --"
-  fi
-  [[ -d "$DIR/node_modules" ]] || warn "node_modules ausente: instale as dependências ($pm install) antes de rodar os sensores."
-
-  if [[ "$1" == "typescript" ]]; then
-    if [[ -n "$(pkg_script typecheck)" ]]; then sensor "Tipos" "$pm run typecheck"
-    else sensor "Tipos" "$exec_cmd tsc --noEmit"; fi
-  elif [[ -n "$(pkg_script typecheck)" ]]; then
-    sensor "Tipos" "$pm run typecheck"
-  elif has_file jsconfig.json && grep -qs '"checkJs"[[:space:]]*:[[:space:]]*true' "$DIR/jsconfig.json"; then
-    sensor "Tipos" "$exec_cmd tsc --noEmit -p jsconfig.json"
-  else
-    skip "Tipos" "sem checkJs nem script typecheck"
-  fi
-  if [[ -n "$(pkg_script lint)" ]]; then sensor "Lint" "$pm run lint"
-  elif has_file 'eslint.config.*' '.eslintrc*' || pkg_has_dep eslint; then sensor "Lint" "$exec_cmd eslint ."
-  else skip "Lint" "sem ESLint configurado"; fi
-  if [[ -n "$(pkg_script format:check)" ]]; then
-    sensor "Formatação" "$pm run format:check"
-  elif has_file 'prettier.config.*' '.prettierrc*' || grep -qs '"prettier"[[:space:]]*:[[:space:]]*[{"]' "$DIR/package.json"; then
-    sensor "Formatação" "$exec_cmd prettier --check ."
-  else
-    skip "Formatação" "sem Prettier configurado"
-  fi
-  test_script="$(pkg_script test)"
-  if [[ -n "$test_script" && "$test_script" != *"no test specified"* ]]; then sensor "Testes" "$pm test"
-  elif pkg_has_dep vitest; then sensor "Testes" "$exec_cmd vitest run"
-  elif pkg_has_dep jest; then sensor "Testes" "$exec_cmd jest"
-  else skip "Testes" "sem script test nem vitest/jest"; fi
-  if [[ -n "$(pkg_script build)" ]]; then sensor "Build" "$pm run build"; else skip "Build" "sem script build"; fi
-}
 
 STACK="$(detect_stack "$DIR")"
 if [[ "$STACK" == "desconhecida" ]]; then
@@ -256,165 +142,6 @@ log "Pasta : $DIR"
 log "Stack : $STACK"
 
 # --- Execução ----------------------------------------------------------------
-strip_ansi() { sed -E $'s/\x1b\\[[0-9;]*[A-Za-z]//g'; }
-
-# Testes a partir do log: "<passando> <falhando> <pulados>" (vazio se não achou resumo; melhor esforço).
-test_counts() {
-  local log_file="$1" line passed=0 failed=0 skipped=0 found=false
-  local clean; clean="$(strip_ansi < "$log_file")"
-  # Maven (Surefire/Failsafe): linhas de resumo por módulo, sem "Time elapsed".
-  while IFS= read -r line; do
-    if [[ "$line" =~ Tests\ run:\ ([0-9]+),\ Failures:\ ([0-9]+),\ Errors:\ ([0-9]+),\ Skipped:\ ([0-9]+)$ ]]; then
-      found=true
-      failed=$((failed + BASH_REMATCH[2] + BASH_REMATCH[3]))
-      skipped=$((skipped + BASH_REMATCH[4]))
-      passed=$((passed + BASH_REMATCH[1] - BASH_REMATCH[2] - BASH_REMATCH[3] - BASH_REMATCH[4]))
-    fi
-  done <<< "$clean"
-  if ! $found; then
-    # unittest/Django ("Ran 5 tests in 0.1s" + "OK (skipped=1)" / "FAILED (failures=1, errors=2)"),
-    # pytest ("= 3 passed, 1 skipped in 0.1s ="), jest ("Tests: 1 failed, 3 passed, 4 total"),
-    # vitest ("Tests  1 failed | 3 passed (4)") e node --test ("# pass 3" / "# fail 1").
-    # Soma todas as linhas de resumo (ex.: npm test --workspaces roda uma suíte por pacote).
-    if grep -qE '^Ran [0-9]+ tests? in ' <<< "$clean"; then
-      unittest_counts <<< "$clean"; return
-    fi
-    line="$(grep -E '^=+ .*(passed|failed|error).* in [0-9.]+s' <<< "$clean")"
-    [[ -n "$line" ]] || line="$(grep -E '^[[:space:]]*Tests:?[[:space:]]+[0-9]' <<< "$clean")"
-    if [[ -z "$line" ]]; then
-      line="$(grep -E '^# (pass|fail|skipped) [0-9]+' <<< "$clean" | sed -E 's/^# (pass|fail|skipped) ([0-9]+)/\2 \1/' | tr '\n' ' ')"
-    fi
-    [[ -n "$line" ]] || return 0
-    found=true
-    local n word
-    while read -r n word; do
-      case "$word" in
-        pass|passed) passed=$((passed + n)) ;;
-        fail|failed|error|errors) failed=$((failed + n)) ;;
-        skip|skipped|todo) skipped=$((skipped + n)) ;;
-      esac
-    done < <(grep -oE '[0-9]+ (passed|failed|errors?|skipped|todo|pass|fail)\b' <<< "$line")
-  fi
-  $found && printf '%s %s %s' "$passed" "$failed" "$skipped"
-}
-
-# Testes dos relatórios JUnit XML do Gradle (build/test-results/<tarefa>/TEST-*.xml), já que o log não
-# traz contagem: "<passando> <falhando> <pulados> <cache>" (vazio se não houver). Uma pasta de tarefa
-# entra se tiver XML desta execução (mais novo que <marcador>) ou se o build passou (<saída> 0): XML
-# antigo, aí, é de tarefa UP-TO-DATE/FROM-CACHE e vale para o código atual (<cache> = 1). Com o build
-# vermelho, XML antigo pode ser de outra versão do código (ex.: a compilação falhou) e é ignorado.
-junit_counts() {  # <pasta> <marcador> <saída do sensor>
-  python3 - "$1" "$2" "$3" <<'PY'
-import os, sys
-import xml.etree.ElementTree as ET
-
-root, since, exit_code = sys.argv[1], os.path.getmtime(sys.argv[2]), int(sys.argv[3])
-task_dirs = []
-for dirpath, dirnames, filenames in os.walk(root):
-    dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", "src", ".gradle")]
-    if os.path.basename(os.path.dirname(dirpath)) == "test-results" and \
-            os.path.basename(os.path.dirname(os.path.dirname(dirpath))) == "build":
-        xmls = [os.path.join(dirpath, f) for f in filenames if f.startswith("TEST-") and f.endswith(".xml")]
-        if xmls:
-            task_dirs.append(xmls)
-passed = failed = skipped = 0
-found = cached = False
-for xmls in task_dirs:
-    fresh = any(os.path.getmtime(x) >= since for x in xmls)
-    if not fresh and exit_code != 0:
-        continue
-    for path in xmls:
-        try:
-            top = ET.parse(path).getroot()
-        except (ET.ParseError, OSError):
-            continue
-        for suite in ([top] if top.tag == "testsuite" else top.findall("testsuite")):
-            try:
-                tests, fail = int(suite.get("tests", 0)), int(suite.get("failures", 0)) + int(suite.get("errors", 0))
-                skip = int(suite.get("skipped", 0))
-            except ValueError:
-                continue
-            found = True
-            failed += fail; skipped += skip; passed += tests - fail - skip
-    cached = cached or not fresh
-if found:
-    print(passed, failed, skipped, int(cached))
-PY
-}
-
-# Cobertura de linhas (%) impressa no log: pytest-cov ("TOTAL  120  10  92%") ou
-# jest/vitest ("All files |  85.71 |  66.6 |  100 |  85.71 |", 5º campo = % Lines).
-coverage_from_log() {
-  local clean line
-  clean="$(strip_ansi < "$1")"
-  line="$(grep -E '^TOTAL[[:space:]].*[0-9.]+%[[:space:]]*$' <<< "$clean" | tail -1)"
-  if [[ -n "$line" ]]; then
-    awk '{ v = $NF; sub(/%$/, "", v); print v }' <<< "$line"; return
-  fi
-  line="$(grep -E '^[[:space:]]*All files[[:space:]]*\|' <<< "$clean" | tail -1)"
-  [[ -n "$line" ]] && awk -F'|' '{ v = $5; gsub(/[[:space:]]/, "", v); if (v ~ /^[0-9.]+$/) print v }' <<< "$line"
-}
-
-# Cobertura de linhas (%) dos relatórios XML/CSV do JaCoCo gerados nesta execução (mais novos
-# que <marcador>). Relatório agregado, se houver; senão, soma os módulos.
-coverage_from_jacoco() {  # <pasta> <marcador>
-  python3 - "$1" "$2" <<'PY'
-import csv, os, sys
-import xml.etree.ElementTree as ET
-
-root, since = sys.argv[1], os.path.getmtime(sys.argv[2])
-reports = {}  # pasta -> arquivo (XML tem prioridade sobre CSV na mesma pasta)
-for dirpath, dirnames, filenames in os.walk(root):
-    dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", "src", ".gradle")]
-    if "jacoco" not in dirpath.lower():
-        continue
-    for f in filenames:
-        path = os.path.join(dirpath, f)
-        if f.endswith((".xml", ".csv")) and os.path.getmtime(path) >= since:
-            if dirpath not in reports or f.endswith(".xml"):
-                reports[dirpath] = path
-aggregate = {d: p for d, p in reports.items() if "aggregate" in d.lower()}
-missed = covered = 0
-for path in (aggregate or reports).values():
-    try:
-        if path.endswith(".xml"):
-            report = ET.parse(path).getroot()
-            if report.tag != "report":
-                continue
-            for counter in report.findall("counter"):
-                if counter.get("type") == "LINE":
-                    missed += int(counter.get("missed")); covered += int(counter.get("covered"))
-        else:
-            with open(path, newline="") as fh:
-                for row in csv.DictReader(fh):
-                    missed += int(row["LINE_MISSED"]); covered += int(row["LINE_COVERED"])
-    except (ET.ParseError, KeyError, ValueError, OSError):
-        continue
-if missed + covered:
-    print(f"{100 * covered / (missed + covered):.1f}")
-PY
-}
-
-pt_pct() { printf '%s%%' "${1/./,}"; }  # 82.3 -> 82,3%
-
-# Resumo do unittest (inclui o runner do Django), somando várias execuções:
-#   Ran 7 tests in 0.012s            OK (skipped=1, expected failures=1)
-#   Ran 3 tests in 0.002s            FAILED (failures=1, errors=1, unexpected successes=1)
-unittest_counts() {
-  awk '
-    /^Ran [0-9]+ tests? in / { ran += $2; next }
-    /^(OK|FAILED)( \(|$)/ {
-      n = split($0, parts, /[(),]/)
-      for (i = 1; i <= n; i++) {
-        if (split(parts[i], kv, "=") != 2) continue
-        key = kv[1]; gsub(/^ +| +$/, "", key); value = kv[2] + 0
-        if (key == "failures" || key == "errors" || key == "unexpected successes") failed += value
-        else if (key == "skipped" || key == "expected failures") skipped += value
-      }
-    }
-    END { printf "%d %d %d", ran - failed - skipped, failed, skipped }'
-}
-
 slug() {  # "Formatação (java)" -> "formatacao-java"
   sed -e 'y/áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ/aaaaeeioooucAAAAEEIOOOUC/' -e 's/+/e/g' <<< "$1" \
     | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-' | tr -s '-'
@@ -487,22 +214,10 @@ for i in "${!P_NAME[@]}"; do
 done
 
 # --- Limite de 3 tentativas (AGENTS.md §4) ------------------------------------
-# Execuções seguidas, da mais nova para a mais antiga, em que o sensor rodou e não ficou verde.
-failure_streak() {  # <sensor>
-  local runs run tsv result streak=0
-  mapfile -t runs < <(find "$(dirname "$OUT_DIR")" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -r)
-  for run in "${runs[@]}"; do
-    tsv="$(dirname "$OUT_DIR")/$run/resultados.tsv"
-    result="$(awk -F'\t' -v s="$1" '$1 == s && $2 != "—" { print $3 }' "$tsv" 2>/dev/null)"
-    [[ -n "$result" && "$result" != verde* ]] || break
-    streak=$((streak + 1))
-  done
-  echo "$streak"
-}
 declare -A LIMIT=()
 while IFS=$'\t' read -r name cmd result _; do
   [[ "$cmd" == "—" || "$result" == verde* ]] && continue
-  streak="$(failure_streak "$name")"
+  streak="$(failure_streak "$(dirname "$OUT_DIR")" "$name")"
   [[ $streak -ge 3 ]] && LIMIT["$name"]="$streak"
 done < "$TSV"
 if [[ ${#LIMIT[@]} -gt 0 ]]; then
@@ -514,58 +229,6 @@ limit_mark() { [[ -n "${LIMIT[$1]:-}" ]] && printf ' 🛑 **%sª falha seguida**
 baseline_of() {  # <sensor> -> resultado da baseline
   [[ -n "$BASELINE_TSV" ]] || return 0
   awk -F'\t' -v s="$1" '$1 == s { print $3; found = 1 } END { if (!found) print "—" }' "$BASELINE_TSV"
-}
-
-# Regressões em relação à baseline: uma linha "<sensor>\t<motivos>" por sensor que piorou.
-# Baselines antigas (sem a coluna de métricas): as contagens saem do texto do resultado.
-regressions() {  # <baseline.tsv> <atual.tsv>
-  python3 - "$1" "$2" <<'PY'
-import re, sys
-
-def load(path):
-    rows = {}
-    for line in open(path, encoding="utf-8"):
-        cols = line.rstrip("\n").split("\t")
-        if len(cols) < 4:
-            continue
-        metrics = dict(kv.split("=", 1) for kv in (cols[4].split() if len(cols) > 4 else []) if "=" in kv)
-        for key, word in (("passando", "passando"), ("falhando", "falhando"), ("pulados", "pulados")):
-            m = re.search(r"(\d+) " + word, cols[2])
-            if key not in metrics and m:
-                metrics[key] = m.group(1)
-        if "passando" in metrics:  # resumo de testes no texto sem "N pulados" = 0 pulados
-            metrics.setdefault("pulados", "0")
-        rows[cols[0]] = {"ran": cols[1] != "—", "green": cols[2].startswith("verde"), "m": metrics}
-    return rows
-
-def pct(v):
-    return f"{float(v):.1f}".replace(".", ",") + "%"
-
-base, cur = load(sys.argv[1]), load(sys.argv[2])
-for name, b in base.items():
-    c = cur.get(name)
-    if b["ran"] and (c is None or not c["ran"]):
-        print(f"{name}\tsensor deixou de rodar")
-        continue
-    if c is None:
-        continue
-    notes = []
-    if b["green"] and not c["green"]:
-        notes.append("estava verde")
-    bm, cm = b["m"], c["m"]
-    if "falhando" in bm and "falhando" in cm and int(cm["falhando"]) > int(bm["falhando"]):
-        notes.append(f"falhas {bm['falhando']} → {cm['falhando']}")
-    if "passando" in bm and "passando" in cm and int(cm["passando"]) < int(bm["passando"]):
-        notes.append(f"passando {bm['passando']} → {cm['passando']}")
-    if "pulados" in bm and "pulados" in cm and int(cm["pulados"]) > int(bm["pulados"]):
-        notes.append(f"pulados {bm['pulados']} → {cm['pulados']}")
-    if "cobertura" in bm and "cobertura" in cm and float(cm["cobertura"]) < float(bm["cobertura"]) - 0.05:
-        notes.append(f"cobertura {pct(bm['cobertura'])} → {pct(cm['cobertura'])}")
-    elif "cobertura" in bm and "cobertura" not in cm and c["ran"]:
-        notes.append("cobertura deixou de ser medida")
-    if notes:
-        print(f"{name}\t{'; '.join(notes)}")
-PY
 }
 
 declare -A REGRESSION=()
