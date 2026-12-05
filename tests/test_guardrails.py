@@ -401,7 +401,9 @@ class GuardrailsTest(unittest.TestCase):
                         f"chmod +x {local}/run.sh", f"ln -s /tmp/a {local}/link",
                         f"dd if=/dev/zero of={local}/z bs=1 count=1", f"sudo rm {local}/a",
                         f"find . -name '*.class' | xargs -0 -I {{}} rm {local}/{{}}",
-                        f"cd {local} && echo x > a.txt", f"rm {self.projects}/novo-repo"):
+                        f"cd {local} && echo x > a.txt", f"rm {self.projects}/novo-repo",
+                        f"echo x>{local}/colado.txt", f"echo x>>{local}/colado.txt",
+                        f"cat a 2>{local}/err.log", f"ls x&>{local}/out", f"cat<{local}/a>{local}/b"):
             with self.subTest(command=command):
                 self.assertEqual(self.bash(command), "deny")
 
@@ -416,7 +418,8 @@ class GuardrailsTest(unittest.TestCase):
                         f"echo x > {self.hub / 'workspace' / 'repo-feat' / 'a.txt'}",
                         f"rm -rf {self.hub / 'workspace' / 'repo-feat' / 'target'}",
                         "echo x > notas.md", f"diff {local}/a {local}/b",
-                        f"echo 'rm -rf {local}'", "echo 'a > b'"):
+                        f"echo 'rm -rf {local}'", "echo 'a > b'", f"echo 'a>{local}/x'",
+                        f"echo \"a>{local}/x\"", f"echo a\\>{local}/x", f"diff <(ls {local}) <(ls /tmp)"):
             with self.subTest(command=command):
                 self.assertEqual(self.bash(command), "segue")
 
@@ -772,6 +775,12 @@ class GuardrailsTest(unittest.TestCase):
 
     def test_apagar_branch_remota_com_dois_pontos_pede_confirmacao(self):
         self.assertEqual(self.bash("git push origin :feat/x", cwd=self.ws_feat), "ask")
+
+    def test_push_com_redirecionamento_colado_continua_verificado(self):
+        for command in ("git push origin main>/dev/null", "git push origin main>>log.txt",
+                        "git push origin HEAD:master 2>/dev/null", "git push origin main&>/dev/null"):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command, cwd=self.ws_feat), "deny")
 
     def test_apagar_branch_padrao_e_negado(self):
         self.assertEqual(self.bash("git push origin --delete main", cwd=self.ws_feat), "deny")
