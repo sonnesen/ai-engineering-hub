@@ -10,12 +10,31 @@ Um agente de IA é tão confiável quanto o "arreio" (*harness*) em que opera. E
 | Elemento | Papel | Onde |
 |---|---|---|
 | **Guias (feedforward)** | Dizem ao agente *como* trabalhar **antes** de agir: padrões, convenções, procedimentos. | `AGENTS.md`, `stacks/`, `workflows/` |
-| **Sensores (feedback)** | Verificam **depois** de agir, de forma determinística: build, testes, lint, tipos, arquitetura, cobertura. | Comandos definidos em cada `stacks/*.md` |
+| **Sensores (feedback)** | Verificam **depois** de agir, de forma determinística: build, testes, lint, tipos, arquitetura, cobertura. Sucesso é silencioso; falha é verbosa (o trecho de erro do log volta ao agente). | `stacks/*.md`, `scripts/run-sensors.sh` |
 | **Isolamento** | O agente nunca toca nas suas pastas de trabalho; opera em worktrees/clones descartáveis. | `scripts/`, `workspace/` |
-| **Contexto progressivo** | `AGENTS.md` é enxuto; guias de stack e workflows são carregados só quando relevantes. | `AGENTS.md` §2 |
-| **Guardrails** | Limites rígidos: nada em `main`/`master`, sem desabilitar sensores, máximo de 3 tentativas. | `AGENTS.md` §4 |
+| **Contexto progressivo** | `AGENTS.md` é enxuto (limite de linhas conferido no CI); guias de stack, workflows e `docs/` são carregados só quando relevantes. | `AGENTS.md` §2, `docs/` |
+| **Guardrails** | Limites rígidos: nada em `main`/`master`, sem desabilitar sensores, máximo de 3 tentativas. Regras são conselho; o hook as impõe. | `AGENTS.md` §4, `.claude/hooks/` |
+| **Catraca** | Cada falha observada vira uma defesa permanente (regra, hook ou teste) ligada a ela; defesas são reavaliadas quando o modelo muda. | `docs/failure-log.md` |
+| **Observabilidade** | Cada decisão do hook que nega ou pede confirmação é registrada, sem o comando; os sensores guardam logs e resultados por execução. | `workspace/.logs/`, `workspace/.sensors/` |
 
 Ciclo de toda tarefa: **Descoberta → Rede de segurança (testes de caracterização) → Implementação atômica → Validação pelos sensores → Commit semântico + PR**.
+
+### Alinhamento com as boas práticas
+
+Em dezembro de 2026 o Hub foi auditado contra o tutorial
+[Agent harness engineering](https://www.datacamp.com/pt/tutorial/agent-harness-engineering) (DataCamp).
+Isolamento, git como rede de segurança, hooks impondo as regras, sensores determinísticos com baseline,
+teto de tentativas, timeouts e testes do próprio harness já estavam de acordo. As lacunas viraram estas melhorias:
+
+| Prática | Melhoria | PR |
+|---|---|---|
+| `AGENTS.md` curto, como checklist | 148 → 82 linhas; manutenção do Hub em `docs/hub-maintenance.md`; `tests/check-docs.sh` limita o tamanho | #45 |
+| Cada regra ligada à falha que a motivou | `docs/failure-log.md`: falha → defesa → teste, origem de cada módulo do hook, defesas aguardando falha e roteiro de obsolescência | #46, #49 |
+| Falha verbosa devolvida ao loop | `run-sensors.sh` mostra as linhas de erro e o fim do log de cada sensor que falha | #47 |
+| Observabilidade do harness | Log de auditoria do hook (`workspace/.logs/guardrails.jsonl`), resumido pelo `list-workspaces.sh` | #48 |
+
+Os hooks `Stop` e `PostToolUse` ficaram de fora por falta de falha que os justifique; o critério de entrada
+deles está em `docs/failure-log.md`.
 
 ## Estrutura
 
