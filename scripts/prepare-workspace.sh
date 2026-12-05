@@ -11,6 +11,9 @@
 #   2. Caso contrário, clona o repositório do GitHub via `gh repo clone`
 #      para workspace/<repo>-<branch> e cria a branch de trabalho.
 #
+# Recusa como branch de trabalho main, master e a branch padrão do remoto (origin/HEAD,
+# ex.: develop), as mesmas que o hook de guardrails protege (AGENTS.md §4).
+#
 # Uso:
 #   scripts/prepare-workspace.sh <nome-do-repo> <nome-da-branch>
 #
@@ -82,6 +85,14 @@ mkdir -p "$WORKSPACE_DIR"
   || die "Workspace já existe: $DEST
        Reutilize-o ou remova com: scripts/cleanup-workspace.sh $REPO_NAME $BRANCH_NAME"
 
+# A branch padrão do remoto (para onde origin/HEAD aponta, ex.: develop) também é protegida,
+# como no hook de guardrails (AGENTS.md §4): trabalhar nela levaria a commit/push proibidos.
+refuse_default_branch() {  # <branch padrão> [pasta a remover antes de sair]
+  [[ -n "$1" && "$BRANCH_NAME" == "$1" ]] || return 0
+  [[ -z "${2:-}" ]] || rm -rf "$2"
+  die "'$BRANCH_NAME' é a branch padrão do remoto (origin/HEAD): proibido trabalhar diretamente nela. Use uma branch de trabalho (ex.: feat/xyz)."
+}
+
 # --- Detecção de stack -------------------------------------------------------
 # shellcheck source=lib/detect-stack.sh
 source "$HUB_ROOT/scripts/lib/detect-stack.sh"
@@ -104,6 +115,7 @@ prepare_worktree() {
   fi
   local base
   base="$(git -C "$LOCAL_REPO" symbolic-ref --short refs/remotes/origin/HEAD)"
+  refuse_default_branch "${base#origin/}"
 
   if git -C "$LOCAL_REPO" show-ref --verify --quiet "refs/heads/$BRANCH_NAME"; then
     # Uma branch não pode estar em duas worktrees ao mesmo tempo.
@@ -134,6 +146,8 @@ prepare_clone() {
   gh auth status >/dev/null 2>&1 || die "GitHub CLI não autenticado. Execute: gh auth login"
 
   gh repo clone "$GITHUB_OWNER/$REPO_NAME" "$DEST"
+  # O clone acabou de ser criado e não tem trabalho: se a branch pedida for a padrão, ele é descartado.
+  refuse_default_branch "$(git -C "$DEST" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')" "$DEST"
 
   if git -C "$DEST" show-ref --verify --quiet "refs/remotes/origin/$BRANCH_NAME"; then
     log "Branch remota 'origin/$BRANCH_NAME' encontrada; fazendo checkout."
