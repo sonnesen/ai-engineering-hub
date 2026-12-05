@@ -123,6 +123,70 @@ def strip_heredoc_bodies(command):
     return "".join(out)
 
 
+REDIRECT_OPERATOR = re.compile(r"[<>]+(?:&(?:\d+|-)?)?")  # >, >>, <, <<, <<<, >&1, <&-
+
+
+def separate_redirections(part):
+    """Separa da palavra anterior os redirecionamentos colados, fora de aspas e escapes.
+
+    O shlex não reconhece operadores: `main>/dev/null` viraria um único token e esconderia do hook
+    tanto o refspec `main` quanto o alvo de escrita. Como no bash, o descritor só faz parte do
+    operador quando começa a palavra (`2>x`, `&>x`); em `a2>x`, o `2` é da palavra. `<(` e `>(`
+    (substituição de processo) ficam como estão.
+    """
+    out, i, quote = [], 0, None
+    while i < len(part):
+        char = part[i]
+        if quote:
+            out.append(char)
+            if char == quote:
+                quote = None
+            elif char == "\\" and quote == '"' and i + 1 < len(part):
+                out.append(part[i + 1])
+                i += 1
+            i += 1
+            continue
+        if char in "'\"":
+            quote = char
+        elif char == "\\" and i + 1 < len(part):
+            out.append(part[i:i + 2])
+            i += 2
+            continue
+        elif char in "<>" and part[i + 1:i + 2] != "(":
+            text = "".join(out)
+            prefix = re.search(r"(\d+|&)$", text)
+            word_start = prefix.start() if prefix else len(text)
+            if word_start > 0 and not text[word_start - 1].isspace():
+                if prefix and prefix.group(1) == "&":  # x&>f: o & é do operador
+                    text = text[:word_start] + " " + text[word_start:]
+                else:
+                    text += " "
+                out = [text]
+            operator = REDIRECT_OPERATOR.match(part, i).group()
+            out.append(operator)
+            i += len(operator)
+            continue
+        out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def strip_redirections(tokens):
+    """Tokens sem os redirecionamentos (`2>&1`, `>x`, `> x`, `< x`): não são argumentos do comando."""
+    words, i = [], 0
+    while i < len(tokens):
+        match = REDIRECT.match(tokens[i])
+        if match:
+            if not match.group(1):  # alvo no token seguinte
+                i += 1
+        elif tokens[i] in ("<", "<<", "<<<"):
+            i += 1
+        elif not (tokens[i].startswith("<") and not tokens[i].startswith("<(")):
+            words.append(tokens[i])
+        i += 1
+    return words
+
+
 def split_segments(command):
     """Divide em comandos simples (;, &&, ||, |, quebras de linha) e tokeniza cada um."""
     for tokens, _ in split_segments_with_separators(command):
@@ -139,7 +203,7 @@ def split_segments_with_separators(command):
         part = pieces[index]
         separator = pieces[index + 1] if index + 1 < len(pieces) else None
         try:
-            tokens = shlex.split(part, comments=True)
+            tokens = shlex.split(separate_redirections(part), comments=True)
         except ValueError:
             tokens = part.split()
         if tokens:
