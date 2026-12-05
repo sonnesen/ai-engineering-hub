@@ -12,7 +12,7 @@ framework detectado (ver `AGENTS.md` §2): `java-spring.md`, `java-quarkus.md` o
 - Use **sempre o wrapper** (`./mvnw`, `./gradlew`). Sem wrapper → use `mvn`/`gradle` e registre como dívida.
 - Verifique plugins de qualidade já configurados (Spotless, Checkstyle, ArchUnit, JaCoCo, PMD, SpotBugs).
 - Respeite a versão de Java do projeto: não use recursos de Java 21 em projeto Java 17, nem de Java 25 em
-  projeto Java 21. LTS atuais: 17, 21 e 25 (setembro de 2025). Recursos em *preview* (exigem `--enable-preview`)
+  projeto Java 21. Versões LTS: 17, 21 e 25 (a 25 saiu em setembro de 2025). Recursos em *preview* (exigem `--enable-preview`)
   não entram em código de produção, nem quando o JDK do projeto os oferece.
 - Multi-módulo: identifique o módulo afetado e rode sensores com `-pl <modulo> -am` (Maven) ou
   `:<modulo>:check` (Gradle) durante a iteração; rode o build completo antes de entregar.
@@ -27,6 +27,7 @@ framework detectado (ver `AGENTS.md` §2): `java-spring.md`, `java-quarkus.md` o
 - Text blocks para SQL/JSON multilinha.
 - Java 25: *Flexible Constructor Bodies* (JEP 513) permite validar argumentos antes do `super(...)`/`this(...)`;
   use só em projeto Java 25+. *Compact Source Files* (JEP 512) serve a scripts e exemplos, não a código de aplicação.
+  *Module Import Declarations* (JEP 511, `import module`) também é final no 25, mas siga o estilo de imports do projeto.
 
 ### Imutabilidade
 - Campos `private final` por padrão; sem setters em objetos de domínio sem necessidade real.
@@ -63,7 +64,7 @@ framework detectado (ver `AGENTS.md` §2): `java-spring.md`, `java-quarkus.md` o
 - DTOs nas bordas: nunca exponha entidades de persistência na API; mapeie entidade ↔ record.
 
 ### Testes
-- JUnit 5 ou 6 (o Spring Boot 4 usa JUnit 6) + AssertJ + Mockito, ou o que o projeto já usa. Não misture
+- JUnit 5 ou 6 (o Spring Boot 4.x gerencia o JUnit 6) + AssertJ + Mockito, ou o que o projeto já usa. Não misture
   JUnit 4 com Jupiter no mesmo teste; testes JUnit 4 rodam pelo *vintage engine* até serem migrados.
 - Testcontainers para integração com banco/mensageria reais quando disponível.
 - Nome descritivo: `deveRetornar404QuandoPedidoNaoExiste()` ou `@DisplayName`.

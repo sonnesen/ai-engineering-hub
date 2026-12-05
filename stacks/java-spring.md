@@ -48,8 +48,9 @@ Carregue este guia quando o arquivo de build (`pom.xml`, `build.gradle*`) contiv
 
 ### Testes
 - Slices: `@WebMvcTest` (controllers, com `MockMvc`), `@DataJpaTest` (repositórios), `@JsonTest` quando aplicável.
-- Mocks de beans: `@MockitoBean`/`@MockitoSpyBean` (Spring Framework, Boot 3.4+). `@MockBean`/`@SpyBean` são do
-  Boot 3.x e não fazem parte da documentação do 4.x: em projeto 4.x, e ao migrar, troque pelos do Framework.
+- Mocks de beans: `@MockitoBean`/`@MockitoSpyBean` (Spring Framework 6.2+, pacote
+  `org.springframework.test.context.bean.override.mockito`). `@MockBean`/`@SpyBean` do Boot foram depreciados no
+  3.4 para remoção no 4.0: não os use em código novo, e numa migração troque-os antes de subir para o 4.x.
 - `@SpringBootTest` com parcimônia (fluxos ponta a ponta); combine com Testcontainers
   (`@ServiceConnection` no Boot 3.1+). No Boot 4.x, declare o cliente de teste que o teste usa:
   `@AutoConfigureMockMvc`, `@AutoConfigureRestTestClient` ou `@AutoConfigureWebTestClient`.
@@ -57,8 +58,8 @@ Carregue este guia quando o arquivo de build (`pom.xml`, `build.gradle*`) contiv
 
 ## 3. Spring Boot 4.x
 
-Fonte: guia de migração e notas de versão do Spring Boot 4.0 (wiki do `spring-projects/spring-boot`) e a
-documentação de referência. Num projeto 4.x, siga isto; numa migração 3.x → 4.x, siga também
+Fonte: guia de migração e notas de versão do Spring Boot 4.0, 4.1 e 4.2 (wiki do `spring-projects/spring-boot`),
+a documentação de referência e o javadoc. Num projeto 4.x, siga isto; numa migração 3.x → 4.x, siga também
 `workflows/dependency-upgrade.md`.
 
 - **Plataforma:** Java 17+ (prefira a LTS mais recente que o projeto já usa), Spring Framework 7, Jakarta EE 11
@@ -69,9 +70,9 @@ documentação de referência. Num projeto 4.x, siga isto; numa migração 3.x �
   `spring-boot-starter-security-oauth2-*`; `-aop` → `spring-boot-starter-aspectj`. Flyway e Liquibase precisam do
   starter próprio (`spring-boot-starter-flyway`/`-liquibase`); Spring Batch com metadados em banco,
   `spring-boot-starter-batch-jdbc`.
-- **Testes modulares.** Cada tecnologia tem seu starter de teste (`spring-boot-starter-<tecnologia>-test`; o
-  `@WebMvcTest`, por exemplo, vem de `spring-boot-webmvc-test`); `@WithMockUser` exige
-  `spring-boot-starter-security-test`. Os starters `spring-boot-starter-classic` e
+- **Testes modulares.** Declare o starter de teste de cada tecnologia usada (`spring-boot-starter-<tecnologia>-test`);
+  as anotações de slice ficam nos módulos `spring-boot-<tecnologia>-test` (ex.: `@WebMvcTest` em
+  `spring-boot-webmvc-test`). `@WithMockUser` exige `spring-boot-starter-security-test`. Os starters `spring-boot-starter-classic` e
   `spring-boot-starter-test-classic` trazem o classpath antigo como passo intermediário de migração, não como
   destino.
 - **Jackson 3.** Grupo `com.fasterxml.jackson` → `tools.jackson` (exceto `jackson-annotations`, que mantém
@@ -84,6 +85,15 @@ documentação de referência. Num projeto 4.x, siga isto; numa migração 3.x �
 - **Removidos e renomeados:** APIs depreciadas do 3.x foram removidas; Spring Retry saiu do gerenciamento de
   dependências (declare a versão); `management.tracing.enabled` → `management.tracing.export.enabled`;
   `spring.dao.exceptiontranslation.enabled` → `spring.persistence.exceptiontranslation.enabled`.
+- **Clientes HTTP.** No 4.2, `RestTemplate` e `TestRestTemplate` foram depreciados em favor de `RestClient` e
+  `RestTestClient`: código novo usa os novos; trocar os existentes é refatoração à parte, não carona.
+- **Depois do 4.0.** Cada versão menor remove o que foi depreciado antes dela (o 4.1 e o 4.2 removeram APIs e
+  propriedades depreciadas no 4.0). Mudanças com impacto comum: no 4.2, `spring-boot-starter-amqp` passou a ser AMQP
+  1.0 genérico (RabbitMQ usa `spring-boot-starter-rabbitmq`), `server.forward-headers-strategy` foi depreciada em
+  favor de `server.request.header.forwarded.strategy` e propriedades do Tomcat foram para `server.tomcat.servlet.*`;
+  no 4.1, `-DskipTests` deixou de pular o processamento AOT dos testes no plugin Maven (só `maven.test.skip` pula).
+  Antes de subir de versão menor, leia as notas dela ("Upgrading from Spring Boot 4.x") e o *Configuration
+  Changelog* da wiki.
 - **Recursos novos (só com pedido):** versionamento de API (`spring.mvc.apiversion.*`/`spring.webflux.apiversion.*`)
   e clientes HTTP declarativos (interfaces `@HttpExchange` com autoconfiguração). Não os introduza de carona
   numa migração.
@@ -94,7 +104,7 @@ Field injection (`@Autowired` em campo) · entidades expostas na API · lógica 
 `@Transactional` em controller · `@Value` espalhado · N+1 em JPA (`FetchType.EAGER` indiscriminado) ·
 `@SpringBootTest` onde um slice bastaria · mistura de `javax.*` e `jakarta.*` · no Boot 4.x: Jackson 2
 (`com.fasterxml.jackson.databind`) em código novo, `@MockBean`/`@SpyBean`, starters `-classic` deixados
-depois da migração.
+depois da migração, `RestTemplate`/`TestRestTemplate` em código novo (4.2+).
 
 ## 5. Sensores (feedback)
 
