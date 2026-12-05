@@ -9,7 +9,8 @@
 #   detect_unsupported <dir>  # stacks reconhecidas, mas sem guia (android, go, dotnet, html-estatico)
 #   detect_modules <dir>      # uma linha por subpasta de 1º nível com stack: <pasta>\t<com guia>\t<sem guia>
 #
-# As três olham só o diretório informado (detect_stack inclui os módulos Java filhos).
+# As três olham só o diretório informado (detect_stack inclui os módulos Java filhos e, em
+# workspaces de Node, os pacotes, para decidir entre TypeScript e JavaScript).
 # Regras em AGENTS.md §2. Testes em tests/detect_stack_test.sh.
 # =============================================================================
 
@@ -56,6 +57,22 @@ detect_java_stacks() {
   echo "${stacks[*]}"
 }
 
+# Workspaces de Node (npm/yarn: "workspaces" no package.json; pnpm: pnpm-workspace.yaml) em que o
+# TypeScript está só nos pacotes: procura tsconfig*.json ou a dependência "typescript" num package.json
+# até 3 níveis abaixo (cobre server/ e packages/web/), ignorando node_modules, .git e saídas de build.
+node_workspaces_use_typescript() {
+  local dir="$1" file
+  grep -qs '"workspaces"[[:space:]]*:' "$dir/package.json" || [[ -f "$dir/pnpm-workspace.yaml" ]] || return 1
+  while IFS= read -r -d '' file; do
+    case "$(basename "$file")" in
+      tsconfig*.json) return 0 ;;
+      package.json) grep -qs '"typescript"[[:space:]]*:' "$file" && return 0 ;;
+    esac
+  done < <(find "$dir" -maxdepth 3 \( -name node_modules -o -name .git -o -name dist -o -name build \) -prune \
+             -o -type f \( -name 'tsconfig*.json' -o -name package.json \) -print0)
+  return 1
+}
+
 detect_stack() {
   local dir="$1" stacks=()
   if has_java_build "$dir" && ! is_android "$dir"; then
@@ -69,9 +86,11 @@ detect_stack() {
      || grep -qs DJANGO_SETTINGS_MODULE "$dir/manage.py"; then
     stacks+=("python")
   fi
-  # TypeScript: tsconfig*.json na raiz ou dependência "typescript"; senão, package.json é JavaScript.
+  # TypeScript: tsconfig*.json na raiz, dependência "typescript" ou, em workspaces, nos pacotes;
+  # senão, package.json é JavaScript.
   if compgen -G "$dir/tsconfig*.json" >/dev/null \
-     || { [[ -f "$dir/package.json" ]] && grep -q '"typescript"[[:space:]]*:' "$dir/package.json"; }; then
+     || { [[ -f "$dir/package.json" ]] && grep -q '"typescript"[[:space:]]*:' "$dir/package.json"; } \
+     || { [[ -f "$dir/package.json" ]] && node_workspaces_use_typescript "$dir"; }; then
     stacks+=("typescript")
   elif [[ -f "$dir/package.json" ]]; then
     stacks+=("javascript")

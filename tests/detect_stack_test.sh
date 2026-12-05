@@ -103,6 +103,42 @@ test_typescript_por_dependencia() {
   assert_eq "typescript" "$(detect)"
 }
 
+# --- Workspaces (npm/yarn/pnpm): o TypeScript pode estar só nos pacotes ---------------
+test_typescript_em_npm_workspaces_pela_dependencia_dos_pacotes() {
+  put package.json '{"workspaces": ["server", "web"], "devDependencies": {"eslint": "^10"}}'
+  put server/package.json '{"devDependencies": {"typescript": "^5.6.0"}}'
+  put web/package.json '{"devDependencies": {"vite": "^6"}}'
+  assert_eq "typescript" "$(detect)"
+}
+
+test_typescript_em_pnpm_workspace_pelo_tsconfig_dos_pacotes() {
+  put package.json '{"name": "raiz"}'
+  put pnpm-workspace.yaml 'packages: ["packages/*"]'
+  put packages/web/package.json '{"name": "web"}'
+  put packages/web/tsconfig.json '{}'
+  assert_eq "typescript" "$(detect)"
+}
+
+test_workspaces_sem_typescript_e_javascript() {
+  put package.json '{"workspaces": {"packages": ["packages/*"]}}'
+  put packages/a/package.json '{"dependencies": {"express": "^4"}}'
+  assert_eq "javascript" "$(detect)"
+}
+
+test_workspaces_ignora_typescript_em_node_modules() {
+  put package.json '{"workspaces": ["app"]}'
+  put app/package.json '{"name": "app"}'
+  put node_modules/lib/package.json '{"devDependencies": {"typescript": "^5"}}'
+  put node_modules/lib/tsconfig.json '{}'
+  assert_eq "javascript" "$(detect)"
+}
+
+test_sem_workspaces_tsconfig_em_subpasta_nao_conta() {
+  put package.json '{"name": "x"}'
+  put tools/tsconfig.json '{}'
+  assert_eq "javascript" "$(detect)"
+}
+
 test_javascript_puro() {
   put package.json '{"name": "x", "dependencies": {"express": "^4"}}'
   assert_eq "javascript" "$(detect)"

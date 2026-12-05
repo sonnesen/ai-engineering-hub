@@ -98,7 +98,7 @@ ai-engineering-hub/
 | Java + Quarkus | build contém `quarkus` | `java-core.md` + `stacks/java-quarkus.md` |
 | Java + Micronaut | build contém `micronaut` | `java-core.md` + `stacks/java-micronaut.md` |
 | Python | `pyproject.toml`, `requirements*.txt`, `setup.py`, `setup.cfg`, `Pipfile`, `manage.py` com `DJANGO_SETTINGS_MODULE` | `stacks/python.md` |
-| TypeScript | `tsconfig*.json` na raiz ou dependência `typescript` no `package.json` | `stacks/typescript.md` |
+| TypeScript | `tsconfig*.json` na raiz ou dependência `typescript` no `package.json`; em workspaces (npm/yarn `workspaces`, `pnpm-workspace.yaml`), também nos pacotes, até 3 níveis | `stacks/typescript.md` |
 | JavaScript | `package.json` sem TypeScript | `stacks/javascript.md` |
 
 Stacks **reconhecidas, mas sem guia** (o agente não segue sem confirmar com o usuário):
