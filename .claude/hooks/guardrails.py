@@ -10,7 +10,7 @@ Regras:
     - dentro de workspace/                       -> segue; pede confirmação se acrescentar
       marcadores que desligam sensores (@Disabled, it.skip, # type: ignore, eslint-disable...),
       se mexer em CI, migration/schema de banco ou contrato (OpenAPI, proto, GraphQL, Avro...)
-      ou se acrescentar dependência a um manifesto (pom, Gradle, package.json, pyproject,
+      ou se acrescentar dependência a um manifesto (pom, Gradle, package.json, pyproject, Pipfile,
       requirements); trocar a versão de uma dependência existente segue
     - dentro do Hub, fora de workspace/          -> nega se o Hub estiver na branch protegida
     - .claude/hooks/ e .claude/settings*.json do Hub -> pede confirmação (o hook se protege)
@@ -40,7 +40,8 @@ Regras:
 
 Limitação: a escrita via Bash é detectada por heurística; scripts, interpretadores
 (python -c, node -e) e find -delete não são cobertos. CI, migrations e contratos escritos
-via Bash pedem confirmação; dependência nova via Bash (ex.: sed num pom), não.
+via Bash pedem confirmação; escrita via Bash num manifesto também (sem como comparar
+antes e depois, até uma troca de versão pede confirmação).
 
 Organização: este arquivo só lê o evento e despacha; as regras ficam em hub_guardrails/:
   core.py            caminhos do Hub, $LOCAL_REPOS_DIR, branches protegidas, decide()/emit()
