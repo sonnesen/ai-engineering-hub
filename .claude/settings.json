@@ -8,7 +8,8 @@
       "Bash(scripts/run-sensors.sh:*)",
       "Bash(scripts/cleanup-workspace.sh:*)",
       "Bash(scripts/list-workspaces.sh:*)",
-      "Bash(scripts/inventory.sh:*)"
+      "Bash(scripts/inventory.sh:*)",
+      "Bash(scripts/doctor.sh:*)"
     ]
   },
   "hooks": {

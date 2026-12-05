@@ -38,6 +38,7 @@ ai-engineering-hub/
 │   ├── run-sensors.sh        # roda os sensores da stack e resume para o PR
 │   ├── list-workspaces.sh    # lista os workspaces: pendências, PR, sensores
 │   ├── inventory.sh          # inventário dos repositórios locais (somente leitura)
+│   ├── doctor.sh             # confere os pré-requisitos e se o hook de guardrails responde
 │   ├── test.sh               # roda todas as verificações do Hub
 │   └── lib/
 │       ├── config.sh         # LOCAL_REPOS_DIR/GITHUB_OWNER (.env e padrões)
@@ -169,7 +170,7 @@ Quando uma ação é negada e também pede confirmação no mesmo comando, a neg
 
 **Permissões pré-aprovadas.** O `.claude/settings.json` libera sem pedido de permissão os scripts do Hub, quando
 chamados pelo caminho relativo à raiz: `scripts/test.sh`, `tests/run.sh`, `scripts/prepare-workspace.sh`,
-`scripts/run-sensors.sh`, `scripts/cleanup-workspace.sh`, `scripts/list-workspaces.sh` e `scripts/inventory.sh`. O hook continua valendo para eles (ex.: `--force` no
+`scripts/run-sensors.sh`, `scripts/cleanup-workspace.sh`, `scripts/list-workspaces.sh`, `scripts/inventory.sh` e `scripts/doctor.sh`. O hook continua valendo para eles (ex.: `--force` no
 cleanup pede confirmação). Atenção: o `run-sensors.sh` executa o build e os testes do repositório alvo, ou seja,
 código desse repositório. O `tests/check-docs.sh` confere que todo script liberado existe.
 
@@ -188,6 +189,7 @@ Limitações:
   mais antigo, o Edit/Write desses arquivos não é verificado.
 - Vale só para o Claude Code aberto na raiz do Hub; outros agentes seguem apenas o `AGENTS.md`.
 - Se o hook falhar (ex.: sem `python3`), a ferramenta segue sem verificação: requer `python3` ≥ 3.9.
+  O `scripts/doctor.sh` confere isso enviando ao hook um `git push --force` sintético, que deve ser negado.
 - Novas configurações em `.claude/` passam a valer ao reiniciar a sessão ou abrir `/hooks`.
 
 ## Pré-requisitos
@@ -196,7 +198,11 @@ Limitações:
   `cleanup-workspace.sh` checam a versão antes de agir e param com uma mensagem clara se ela for antiga.
 - [GitHub CLI](https://cli.github.com/) autenticado: `gh auth login`
 - `python3` ≥ 3.9 (hook de guardrails do Claude Code)
+- `bash` ≥ 4 e `timeout`/`realpath` (coreutils; no macOS, `brew install bash coreutils`)
 - Toolchains das stacks que for manipular (JDK, Python/uv, Node)
+
+Para conferir tudo de uma vez (somente leitura): `scripts/doctor.sh` (`--no-gh` pula a checagem do login no
+GitHub). Ele sai com `1` se algum pré-requisito falhar; avisos (ex.: Python < 3.11, sem `shellcheck`) não contam.
 
 ## Configuração
 
@@ -227,6 +233,9 @@ Para conferir os valores em uso: `scripts/prepare-workspace.sh --help`.
 ## Uso dos scripts
 
 ```bash
+# Confere os pré-requisitos (git, gh, python3, hook de guardrails, .env) — somente leitura
+scripts/doctor.sh
+
 # Cria workspace isolado (worktree se o repo existir localmente; clone via gh caso contrário)
 scripts/prepare-workspace.sh <repo> <branch>
 scripts/prepare-workspace.sh bookstore refactor/order-service
@@ -403,7 +412,7 @@ cada PR e em cada push na `master`, com Python 3.9 (mínimo do hook), 3.11 (prim
 | Verificação | O que cobre |
 |---|---|
 | `shellcheck` | scripts e testes de shell (obrigatório no CI; local, roda se instalado) |
-| `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh`, `run-sensors.sh` e `list-workspaces.sh` (com ferramentas falsas) e `inventory.sh` |
+| `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh`, `run-sensors.sh`, `list-workspaces.sh` e `doctor.sh` (com ferramentas falsas) e `inventory.sh` |
 | `tests/test_guardrails.py` | decisões do hook de guardrails (permitida, negada, pede confirmação) |
 | `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink, actions do CI fixadas por SHA, scripts do allowlist existem |
 
