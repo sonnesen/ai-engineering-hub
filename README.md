@@ -170,6 +170,11 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 
 **Branch protegida** = `main`, `master` e a branch padrão do remoto (para onde `origin/HEAD` aponta, ex.: `develop`).
 
+**Troca de branch no mesmo comando.** Em `git switch -c feat/x && git commit ...` (ou `checkout -b`), o commit e o
+push seguintes são avaliados na branch nova, não na atual. Só depois de `&&`: com `;` ou `|` a troca pode ter
+falhado, e ela só conta se levar a uma branch protegida (`git switch main; git commit` é negado); com `||`, não conta.
+`git checkout <x>` só é troca se `<x>` for uma branch (senão é arquivo) e `git switch -` volta para a anterior.
+
 Quando uma ação é negada e também pede confirmação no mesmo comando, a negação prevalece.
 
 **Permissões pré-aprovadas.** O `.claude/settings.json` libera sem pedido de permissão os scripts do Hub, quando

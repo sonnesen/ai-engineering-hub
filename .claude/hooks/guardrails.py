@@ -35,6 +35,8 @@ Regras:
     - escrita via Bash em $LOCAL_REPOS_DIR (fora do Hub) -> nega
       (heurística: >, >>, tee, rm, mv, cp, ln, touch, mkdir, chmod, sed -i, perl -i, dd of=)
   Branch protegida = main, master e a branch padrão do remoto (<remote>/HEAD, ex.: develop).
+  Branch atual = a do repositório, ou a de um git switch/checkout anterior no mesmo comando
+  (depois de &&; depois de ; ou |, só se a nova for protegida; depois de ||, nunca).
     - adicionar pacote (npm/pnpm/yarn/bun add|install <pacote>, uv/poetry add) -> pede confirmação
     - scripts/run-sensors.sh num workspace cuja última execução atingiu o limite de
       3 tentativas (limite.tsv)                  -> pede confirmação

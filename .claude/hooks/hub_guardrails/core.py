@@ -61,7 +61,36 @@ def is_inside(path, root):
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
 
 
+# Branch para onde um `git switch`/`checkout` anterior, no mesmo comando, leva cada repositório
+# (raiz do repositório -> branch; "" = HEAD destacado). Preenchida por git.track_branch_switch.
+BRANCH_OVERRIDES = {}
+
+
+def repo_toplevel(directory):
+    try:
+        out = subprocess.run(["git", "-C", directory, "rev-parse", "--show-toplevel"],
+                             capture_output=True, text=True, timeout=5)
+        return os.path.realpath(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def set_branch_override(directory, branch):
+    top = repo_toplevel(directory)
+    if top:
+        BRANCH_OVERRIDES[top] = branch
+
+
 def current_branch(directory):
+    """Branch atual de <directory>, considerando trocas de branch anteriores no mesmo comando."""
+    if BRANCH_OVERRIDES:
+        top = repo_toplevel(directory)
+        if top in BRANCH_OVERRIDES:
+            return BRANCH_OVERRIDES[top]
+    return checked_out_branch(directory)
+
+
+def checked_out_branch(directory):
     try:
         out = subprocess.run(
             ["git", "-C", directory, "branch", "--show-current"],

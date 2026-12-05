@@ -2,7 +2,79 @@
 import os
 import re
 
-from .core import current_branch, decide, is_local_repo, protected_branches
+import subprocess
+
+from .core import current_branch, decide, is_local_repo, protected_branches, set_branch_override
+
+
+# --- Troca de branch dentro do mesmo comando ----------------------------------
+SWITCH_CREATE = {"-c", "-C", "--create", "--force-create", "--orphan"}
+CHECKOUT_CREATE = {"-b", "-B", "--orphan"}
+SWITCH_OPTIONS_WITH_VALUE = {"--conflict", "--recurse-submodules"}  # só na forma --opção=valor
+
+
+def ref_exists(directory, ref):
+    try:
+        out = subprocess.run(["git", "-C", directory, "rev-parse", "--verify", "--quiet", ref],
+                             capture_output=True, text=True, timeout=5)
+        return out.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def previous_branch(directory):
+    """Branch de `git switch -`/`git checkout -` (a anterior), ou None se não der para saber."""
+    try:
+        out = subprocess.run(["git", "-C", directory, "rev-parse", "--abbrev-ref", "@{-1}"],
+                             capture_output=True, text=True, timeout=5)
+        return out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def branch_after_switch(sub, args, directory):
+    """Branch em que `git switch`/`git checkout` deixa o repositório: "" se destaca o HEAD,
+    None se não troca de branch (ex.: `git checkout -- arquivo`) ou não dá para saber."""
+    if sub not in ("switch", "checkout"):
+        return None
+    create = SWITCH_CREATE if sub == "switch" else CHECKOUT_CREATE
+    positional = []
+    for i, arg in enumerate(args):
+        if arg == "--":
+            break
+        if arg in create:
+            return args[i + 1] if i + 1 < len(args) else None
+        if arg == "--detach" or (sub == "switch" and arg == "-d"):
+            return ""
+        if not arg.startswith("-") or arg == "-":
+            positional.append(arg)
+    if not positional:
+        return None
+    target = positional[0]
+    if target == "-":
+        return previous_branch(directory)
+    if sub == "switch":
+        return target.removeprefix("refs/heads/")
+    # checkout <x>: só é troca de branch se <x> for uma branch (local ou do origin, que o git cria).
+    if ref_exists(directory, f"refs/heads/{target}") or ref_exists(directory, f"refs/remotes/origin/{target}"):
+        return target
+    if ref_exists(directory, f"{target}^{{commit}}"):
+        return ""  # commit, tag ou branch remota com prefixo: HEAD destacado
+    return None
+
+
+def track_branch_switch(sub, args, directory, separator):
+    """Registra a branch para os comandos seguintes do mesmo comando Bash.
+
+    Depois de `&&`, a troca vale (o seguinte só roda se ela der certo). Depois de `;`, `|` ou quebra
+    de linha ela pode ter falhado: só vale se a branch nova for protegida, para nunca liberar o que
+    a branch atual negaria. Depois de `||`, o seguinte só roda se a troca falhou: nada muda.
+    """
+    branch = branch_after_switch(sub, args, directory)
+    if branch is None or separator == "||":
+        return
+    if separator == "&&" or branch in protected_branches(directory):
+        set_branch_override(directory, branch)
 
 
 GIT_LOCATION_VARS = ("GIT_DIR", "GIT_WORK_TREE")

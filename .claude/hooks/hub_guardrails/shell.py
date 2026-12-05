@@ -124,17 +124,26 @@ def strip_heredoc_bodies(command):
 
 
 def split_segments(command):
-    """Divide em comandos simples (;, &&, ||, |, quebras de linha) e tokeniza cada um.
+    """Divide em comandos simples (;, &&, ||, |, quebras de linha) e tokeniza cada um."""
+    for tokens, _ in split_segments_with_separators(command):
+        yield tokens
+
+
+def split_segments_with_separators(command):
+    """Como split_segments, mas com o separador que vem depois de cada comando (None no último).
 
     O corpo dos heredocs é texto (ex.: corpo de PR) e não entra, salvo se um shell o executa.
     """
-    for part in re.split(r"\|\||&&|[;|\n]", strip_heredoc_bodies(command)):
+    pieces = re.split(r"(\|\||&&|[;|\n])", strip_heredoc_bodies(command))
+    for index in range(0, len(pieces), 2):
+        part = pieces[index]
+        separator = pieces[index + 1] if index + 1 < len(pieces) else None
         try:
             tokens = shlex.split(part, comments=True)
         except ValueError:
             tokens = part.split()
         if tokens:
-            yield tokens
+            yield tokens, separator
 
 
 def strip_env_assignments(tokens):
