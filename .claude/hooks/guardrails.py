@@ -33,7 +33,8 @@ Regras:
       mutation GraphQL)                          -> pede confirmação
     - git que altera repositório de $LOCAL_REPOS_DIR (fora do Hub) -> nega (leitura segue)
     - escrita via Bash em $LOCAL_REPOS_DIR (fora do Hub) -> nega
-      (heurística: >, >>, tee, rm, mv, cp, ln, touch, mkdir, chmod, sed -i, perl -i, dd of=)
+      (heurística: >, >>, tee, rm, mv, cp, ln, touch, mkdir, chmod, sed -i, perl -i, dd of=,
+      curl -o/-O, wget, patch, npm|pnpm|yarn|bun version, npm|pnpm pkg set)
   Branch protegida = main, master e a branch padrão do remoto (<remote>/HEAD, ex.: develop).
   Branch atual = a do repositório, ou a de um git switch/checkout anterior no mesmo comando
   (depois de &&; depois de ; ou |, só se a nova for protegida; depois de ||, nunca).
