@@ -1,0 +1,30 @@
+# Manutenção do próprio Hub (AGENTS.md §6)
+
+Leia este guia quando a tarefa for evoluir o Hub (guias, workflows, scripts, hook ou o `AGENTS.md`) e não um
+repositório alvo.
+
+## Onde e como trabalhar
+
+- Trabalhe direto na pasta do Hub; não use `workspace/` (o `scripts/prepare-workspace.sh` recusa o próprio Hub).
+- Crie uma branch **antes** de editar (`docs/...`, `feat/...`, `fix/...`); nunca commite em `master`
+  (o hook nega escrita no Hub em branch protegida).
+- A entrega é por commit semântico e PR, como na §3 do `AGENTS.md`. O merge só acontece com confirmação do
+  usuário (§4).
+- A exceção vale só para a pasta do Hub: os demais repositórios de `$LOCAL_REPOS_DIR` continuam intocáveis.
+
+## Validação
+
+- Rode `scripts/test.sh` antes de abrir o PR e mantenha-o verde (o CI roda o mesmo em cada PR).
+- Mudança de comportamento em `scripts/` ou no hook exige teste novo ou ajustado em `tests/`.
+- Mudanças em `scripts/` também são validadas em modo somente leitura contra repositórios reais.
+- Registre a evidência no PR.
+
+## Coerência
+
+- Mantenha `AGENTS.md`, `README.md`, `stacks/`, `workflows/`, `docs/` e `scripts/` coerentes entre si.
+  O `tests/check-docs.sh` confere parte disso.
+- `CLAUDE.md` é symlink para `AGENTS.md`: não o substitua por um arquivo comum.
+- O `AGENTS.md` é lido em toda sessão e tem limite de tamanho, conferido pelo `tests/check-docs.sh`.
+  Detalhes vão para `stacks/`, `workflows/`, `docs/` ou `README.md`, e o `AGENTS.md` aponta para eles.
+- As seções do `AGENTS.md` são citadas pelo hook, pelos scripts e pelos testes (ex.: "AGENTS.md §4").
+  Ao renumerar uma seção, atualize todas as citações.
