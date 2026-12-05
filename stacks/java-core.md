@@ -11,18 +11,22 @@ framework detectado (ver `AGENTS.md` §2): `java-spring.md`, `java-quarkus.md` o
   Projeto Java "puro" (biblioteca, CLI) → este guia basta.
 - Use **sempre o wrapper** (`./mvnw`, `./gradlew`). Sem wrapper → use `mvn`/`gradle` e registre como dívida.
 - Verifique plugins de qualidade já configurados (Spotless, Checkstyle, ArchUnit, JaCoCo, PMD, SpotBugs).
-- Respeite a versão de Java do projeto: não use recursos de Java 21 em projeto Java 17.
+- Respeite a versão de Java do projeto: não use recursos de Java 21 em projeto Java 17, nem de Java 25 em
+  projeto Java 21. LTS atuais: 17, 21 e 25 (setembro de 2025). Recursos em *preview* (exigem `--enable-preview`)
+  não entram em código de produção, nem quando o JDK do projeto os oferece.
 - Multi-módulo: identifique o módulo afetado e rode sensores com `-pl <modulo> -am` (Maven) ou
   `:<modulo>:check` (Gradle) durante a iteração; rode o build completo antes de entregar.
 
 ## 2. Padrões (feedforward)
 
-### Linguagem (Java 17/21+)
+### Linguagem (Java 17/21/25)
 - `record` para DTOs, comandos, eventos e value objects imutáveis. Validação de invariantes no
   construtor compacto.
 - `sealed` interfaces + `switch` com pattern matching para hierarquias fechadas (Java 21).
 - `var` apenas quando o tipo é óbvio no lado direito.
 - Text blocks para SQL/JSON multilinha.
+- Java 25: *Flexible Constructor Bodies* (JEP 513) permite validar argumentos antes do `super(...)`/`this(...)`;
+  use só em projeto Java 25+. *Compact Source Files* (JEP 512) serve a scripts e exemplos, não a código de aplicação.
 
 ### Imutabilidade
 - Campos `private final` por padrão; sem setters em objetos de domínio sem necessidade real.
@@ -46,8 +50,11 @@ framework detectado (ver `AGENTS.md` §2): `java-spring.md`, `java-quarkus.md` o
 ### Concorrência e Virtual Threads (Java 21+)
 - Para I/O bloqueante de alta concorrência, prefira Virtual Threads
   (`Executors.newVirtualThreadPerTaskExecutor()` ou o suporte nativo do framework) a pools grandes de threads.
-- Não use pool de Virtual Threads (crie uma por tarefa); não use `ThreadLocal` como cache pesado.
-- Evite *pinning*: blocos `synchronized` longos que façam I/O (até Java 24) → use `ReentrantLock`.
+- Não use pool de Virtual Threads (crie uma por tarefa); não use `ThreadLocal` como cache pesado
+  (Java 25: *Scoped Values*, JEP 506, para compartilhar dados imutáveis dentro de uma tarefa).
+- *Pinning* em Java 21–23: `synchronized` que faz I/O prende a virtual thread à thread de plataforma → use
+  `ReentrantLock` nesses trechos. Em Java 24+ (JEP 491, *Synchronize Virtual Threads without Pinning*) isso deixou
+  de ocorrer com `synchronized`: não troque `synchronized` por `ReentrantLock` só por isso.
 - Só habilite Virtual Threads se o projeto estiver em Java 21+ e a mudança estiver no escopo.
 
 ### Logging e estrutura
@@ -56,7 +63,8 @@ framework detectado (ver `AGENTS.md` §2): `java-spring.md`, `java-quarkus.md` o
 - DTOs nas bordas: nunca exponha entidades de persistência na API; mapeie entidade ↔ record.
 
 ### Testes
-- JUnit 5 + AssertJ + Mockito (ou o que o projeto já usa).
+- JUnit 5 ou 6 (o Spring Boot 4 usa JUnit 6) + AssertJ + Mockito, ou o que o projeto já usa. Não misture
+  JUnit 4 com Jupiter no mesmo teste; testes JUnit 4 rodam pelo *vintage engine* até serem migrados.
 - Testcontainers para integração com banco/mensageria reais quando disponível.
 - Nome descritivo: `deveRetornar404QuandoPedidoNaoExiste()` ou `@DisplayName`.
 - Testes de caracterização: chame o código legado com entradas reais e fixe a saída observada.

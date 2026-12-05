@@ -9,8 +9,9 @@ Carregue este guia quando o arquivo de build (`pom.xml`, `build.gradle*`) contiv
 ## 1. Descoberta rápida
 
 - Versão do Spring Boot: `spring-boot-starter-parent` ou plugin `org.springframework.boot`.
-  Boot 2.x → `javax.*`; Boot 3.x → `jakarta.*` (não misture).
-- Starters em uso (`web`, `webflux`, `data-jpa`, `validation`, `security`, `actuator`).
+  Boot 2.x → `javax.*`; Boot 3.x e 4.x → `jakarta.*` (não misture). Boot 4.x (Spring Framework 7, Jakarta EE 11,
+  Jackson 3, Java 17+) muda starters, Jackson e testes: veja a seção 3 antes de mexer num projeto 4.x ou migrar.
+- Starters em uso (`web` no 3.x, `webmvc` no 4.x, `webflux`, `data-jpa`, `validation`, `security`, `actuator`).
   MVC (servlet) e WebFlux (reativo) têm modelos diferentes — siga o que o projeto usa.
 - Configuração: `application.yml`/`application.properties` e perfis (`application-<perfil>.yml`).
 
@@ -42,21 +43,60 @@ Carregue este guia quando o arquivo de build (`pom.xml`, `build.gradle*`) contiv
 ### Configuração e runtime
 - Configuração tipada com `@ConfigurationProperties` (+ records) em vez de `@Value` espalhado.
 - Virtual Threads (Boot 3.2+ e Java 21+): `spring.threads.virtual.enabled=true`, somente se no escopo.
+- Jackson no Boot 4.x: o mapper autoconfigurado é um `JsonMapper` (Jackson 3). Para
+  customizar, use `JsonMapperBuilderCustomizer` ou defina um bean `JsonMapper`, não um `ObjectMapper`.
 
 ### Testes
-- Slices: `@WebMvcTest` (controllers, com `MockMvc` e `@MockitoBean`/`@MockBean`),
-  `@DataJpaTest` (repositórios), `@JsonTest` quando aplicável.
+- Slices: `@WebMvcTest` (controllers, com `MockMvc`), `@DataJpaTest` (repositórios), `@JsonTest` quando aplicável.
+- Mocks de beans: `@MockitoBean`/`@MockitoSpyBean` (Spring Framework, Boot 3.4+). `@MockBean`/`@SpyBean` são do
+  Boot 3.x e não fazem parte da documentação do 4.x: em projeto 4.x, e ao migrar, troque pelos do Framework.
 - `@SpringBootTest` com parcimônia (fluxos ponta a ponta); combine com Testcontainers
-  (`@ServiceConnection` no Boot 3.1+).
+  (`@ServiceConnection` no Boot 3.1+). No Boot 4.x, declare o cliente de teste que o teste usa:
+  `@AutoConfigureMockMvc`, `@AutoConfigureRestTestClient` ou `@AutoConfigureWebTestClient`.
 - Evite `@DirtiesContext` — ele derruba o cache de contexto e torna a suíte lenta.
 
-## 3. Antipadrões a corrigir (quando no escopo)
+## 3. Spring Boot 4.x
+
+Fonte: guia de migração e notas de versão do Spring Boot 4.0 (wiki do `spring-projects/spring-boot`) e a
+documentação de referência. Num projeto 4.x, siga isto; numa migração 3.x → 4.x, siga também
+`workflows/dependency-upgrade.md`.
+
+- **Plataforma:** Java 17+ (prefira a LTS mais recente que o projeto já usa), Spring Framework 7, Jakarta EE 11
+  (Servlet 6.1), Hibernate ORM 7, Jackson 3, Kotlin 2.2+, Gradle 8.14+ ou 9. **Undertow foi removido**: projeto
+  que o usa precisa trocar de servidor (Tomcat ou Jetty) antes de migrar.
+- **Starters modulares.** `spring-boot-starter-web` → `spring-boot-starter-webmvc`; `-web-services` →
+  `-webservices`; `-oauth2-client`/`-oauth2-resource-server`/`-oauth2-authorization-server` →
+  `spring-boot-starter-security-oauth2-*`; `-aop` → `spring-boot-starter-aspectj`. Flyway e Liquibase precisam do
+  starter próprio (`spring-boot-starter-flyway`/`-liquibase`); Spring Batch com metadados em banco,
+  `spring-boot-starter-batch-jdbc`.
+- **Testes modulares.** Cada tecnologia tem seu starter de teste (`spring-boot-starter-<tecnologia>-test`; o
+  `@WebMvcTest`, por exemplo, vem de `spring-boot-webmvc-test`); `@WithMockUser` exige
+  `spring-boot-starter-security-test`. Os starters `spring-boot-starter-classic` e
+  `spring-boot-starter-test-classic` trazem o classpath antigo como passo intermediário de migração, não como
+  destino.
+- **Jackson 3.** Grupo `com.fasterxml.jackson` → `tools.jackson` (exceto `jackson-annotations`, que mantém
+  `com.fasterxml.jackson.annotation`). `@JsonComponent` → `@JacksonComponent`, `@JsonMixin` → `@JacksonMixin`,
+  `Jackson2ObjectMapperBuilderCustomizer` → `JsonMapperBuilderCustomizer`; propriedades `spring.jackson.read.*`/
+  `write.*` → `spring.jackson.json.read.*`/`json.write.*`. O suporte a Jackson 2 existe só em forma depreciada:
+  não o use em código novo e não misture as duas versões no mesmo fluxo de serialização.
+- **Null safety com JSpecify.** As APIs do Spring usam anotações JSpecify; build com verificador de nulos ou
+  Kotlin pode passar a falhar. Migre `org.springframework.lang.Nullable`/`NonNull` para as do JSpecify.
+- **Removidos e renomeados:** APIs depreciadas do 3.x foram removidas; Spring Retry saiu do gerenciamento de
+  dependências (declare a versão); `management.tracing.enabled` → `management.tracing.export.enabled`;
+  `spring.dao.exceptiontranslation.enabled` → `spring.persistence.exceptiontranslation.enabled`.
+- **Recursos novos (só com pedido):** versionamento de API (`spring.mvc.apiversion.*`/`spring.webflux.apiversion.*`)
+  e clientes HTTP declarativos (interfaces `@HttpExchange` com autoconfiguração). Não os introduza de carona
+  numa migração.
+
+## 4. Antipadrões a corrigir (quando no escopo)
 
 Field injection (`@Autowired` em campo) · entidades expostas na API · lógica em controller ·
 `@Transactional` em controller · `@Value` espalhado · N+1 em JPA (`FetchType.EAGER` indiscriminado) ·
-`@SpringBootTest` onde um slice bastaria · mistura de `javax.*` e `jakarta.*`.
+`@SpringBootTest` onde um slice bastaria · mistura de `javax.*` e `jakarta.*` · no Boot 4.x: Jackson 2
+(`com.fasterxml.jackson.databind`) em código novo, `@MockBean`/`@SpyBean`, starters `-classic` deixados
+depois da migração.
 
-## 4. Sensores (feedback)
+## 5. Sensores (feedback)
 
 Use os sensores de `stacks/java-core.md` §4 (`./mvnw clean verify` / `./gradlew check` é o mínimo).
 Específico do Spring:
