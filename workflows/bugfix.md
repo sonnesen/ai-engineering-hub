@@ -64,6 +64,8 @@ Regras:
 ## Critérios de parada
 
 - Bug não reproduzível → pare e reporte o que foi tentado.
+- Não há defeito, só falta de testes (ex.: achado de cobertura de uma auditoria) → este workflow não se aplica:
+  use `workflows/test-coverage.md`.
 - Mesmo sensor falhando 3 vezes (o `run-sensors.sh` marca 🛑 e sai com 4) → pare, reverta o passo atual, reporte.
 - Correção exige mudar contrato público, schema de banco ou CI → pare e confirme com o usuário.
 - A causa está em uma dependência externa → reporte; não aplique patch na dependência sem pedido

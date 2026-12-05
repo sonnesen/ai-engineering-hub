@@ -85,6 +85,7 @@ ai-engineering-hub/
 │   ├── refactor-legacy.md
 │   ├── repo-audit.md
 │   ├── dependency-upgrade.md
+│   ├── test-coverage.md
 │   └── ci-setup.md
 └── workspace/                # gerado sob demanda; ignorado pelo git
 ```
@@ -357,6 +358,10 @@ Abra o agente (ex.: `claude`) **na raiz deste Hub** e peça:
 **Correção de bug**
 > No repositório `bookstore`, o total do pedido ignora o desconto quando há mais de um cupom. Corrija seguindo
 > `workflows/bugfix.md`, branch `fix/desconto-multiplos-cupons`. Escreva o teste que reproduz o bug antes da correção.
+
+**Cobertura de testes**
+> No repositório `lottery-app`, cubra com testes o `web/src/export.ts` (achado 5 da auditoria) seguindo
+> `workflows/test-coverage.md`, branch `test/cobre-export`. Não altere código de produção.
 
 **Feature nova**
 > No repositório `cloud-parking`, adicione o endpoint de consulta de vagas livres por andar seguindo
