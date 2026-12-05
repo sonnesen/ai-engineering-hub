@@ -49,7 +49,8 @@ ai-engineering-hub/
 │       └── sensors-compare.sh # run-sensors.sh: regressões e limite de tentativas
 ├── templates/pr-body.md      # modelo de corpo de PR para os repositórios alvo
 ├── docs/
-│   └── hub-maintenance.md    # como evoluir o próprio Hub (AGENTS.md §6, carregado sob demanda)
+│   ├── hub-maintenance.md    # como evoluir o próprio Hub (AGENTS.md §6, carregado sob demanda)
+│   └── failure-log.md        # falha observada -> defesa -> teste; roteiro de obsolescência
 ├── tests/                    # testes dos scripts, do hook e da documentação
 ├── stacks/                   # guias por linguagem/framework (padrões + sensores)
 │   ├── java-core.md          # base obrigatória para qualquer projeto Java
@@ -437,7 +438,7 @@ cada PR e em cada push na `master`, com Python 3.9 (mínimo do hook), 3.11 (prim
 | `shellcheck` | scripts e testes de shell (obrigatório no CI; local, roda se instalado) |
 | `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh`, `run-sensors.sh`, `list-workspaces.sh` e `doctor.sh` (com ferramentas falsas) e `inventory.sh` |
 | `tests/test_guardrails.py` | decisões do hook de guardrails (permitida, negada, pede confirmação) |
-| `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink, actions do CI fixadas por SHA, scripts do allowlist existem, `AGENTS.md` dentro do limite de linhas |
+| `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink, actions do CI fixadas por SHA, scripts do allowlist existem, `AGENTS.md` dentro do limite de linhas, todo módulo do hook e teste citado em `docs/failure-log.md` existe |
 
 Os testes de shell usam um executor próprio em bash puro (`tests/run.sh`), sem dependências externas: cada
 função `test_*` de um arquivo `tests/*_test.sh` roda isolada, com diretório temporário em `$TEST_TMP`.
@@ -456,7 +457,7 @@ Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo ap
 - **Nova regra do hook:** coloque-a no módulo do assunto em `.claude/hooks/hub_guardrails/` (o mapa está na
   docstring do `guardrails.py`), registre a decisão com `decide()` de `core.py`, chame-a de `files.py` (escrita
   de arquivos) ou `bash.py` (comandos), atualize a docstring do `guardrails.py` e a tabela acima, e cubra com
-  casos em `tests/test_guardrails.py`.
+  casos em `tests/test_guardrails.py`. Registre a falha que motivou a regra em `docs/failure-log.md`.
 - **Novo workflow:** crie `workflows/<nome>.md` com pré-requisitos, passos, critérios de parada e formato de entrega.
   Se ele abrir PR, cite `templates/pr-body.md` e acrescente lá a seção específica (o `tests/check-docs.sh` confere).
 - Mantenha o `AGENTS.md` curto (o `tests/check-docs.sh` limita o número de linhas): detalhes vão para `stacks/`,

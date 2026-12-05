@@ -17,6 +17,7 @@
 #  10. Todo script no allowlist de .claude/settings.json existe e é executável.
 #  11. Todo workflow que manda rodar sensores, e o modelo de PR, citam scripts/run-sensors.sh.
 #  12. O AGENTS.md (lido em toda sessão) não passa de AGENTS_MAX_LINES linhas.
+#  13. Todo módulo do hook aparece em docs/failure-log.md, e todo teste citado lá existe.
 # =============================================================================
 set -euo pipefail
 
@@ -99,6 +100,17 @@ agents_lines="$(wc -l < AGENTS.md)"
 if [[ $agents_lines -gt $AGENTS_MAX_LINES ]]; then
   err "AGENTS.md tem $agents_lines linhas (máximo $AGENTS_MAX_LINES): mova detalhes para docs/, stacks/ ou workflows/"
 fi
+
+# 13. Registro de falhas: cada defesa do hook tem origem registrada e cada teste citado existe
+for module in .claude/hooks/hub_guardrails/*.py; do
+  name="$(basename "$module")"
+  [[ "$name" == __init__.py ]] && continue
+  grep -q "\`$name\`" docs/failure-log.md || err "módulo $name do hook não aparece em docs/failure-log.md"
+done
+while IFS= read -r test_name; do
+  grep -qE "(def |^)$test_name\(" tests/*_test.sh tests/test_*.py \
+    || err "docs/failure-log.md cita $test_name, que não existe em tests/"
+done < <(grep -oE '`test_[a-z0-9_]+`' docs/failure-log.md | tr -d '`' | sort -u)
 
 if [[ $errors -gt 0 ]]; then
   printf '%d problema(s) de coerência na documentação.\n' "$errors" >&2

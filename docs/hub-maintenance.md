@@ -19,6 +19,14 @@ repositório alvo.
 - Mudanças em `scripts/` também são validadas em modo somente leitura contra repositórios reais.
 - Registre a evidência no PR.
 
+## Registro de falhas
+
+- O Hub cresce por catraca: cada falha observada do harness (o agente fez o que não devia, ou uma regra travou
+  trabalho legítimo) vira uma defesa permanente. Registre a falha, a defesa e o teste em `docs/failure-log.md`,
+  no mesmo PR da correção.
+- Não crie regra ou hook sem uma falha que o justifique. Ideias sem falha vão para "Defesas aguardando falha".
+- Ao adotar um modelo novo, siga o roteiro de obsolescência do mesmo arquivo.
+
 ## Coerência
 
 - Mantenha `AGENTS.md`, `README.md`, `stacks/`, `workflows/`, `docs/` e `scripts/` coerentes entre si.
