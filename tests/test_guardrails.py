@@ -61,10 +61,10 @@ class GuardrailsTest(unittest.TestCase):
         git_init(self.ws_develop, "develop", default_branch="develop")
 
     # --- auxiliares ---------------------------------------------------------
-    def decide(self, tool, tool_input, cwd=None):
-        event = {"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd or self.hub)}
+    def decide(self, tool, tool_input, cwd=None, env_extra=None, **extra):
+        event = {"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd or self.hub), **extra}
         env = {**os.environ, **GIT_ENV, "CLAUDE_PROJECT_DIR": str(self.hub),
-               "LOCAL_REPOS_DIR": str(self.projects), "HOME": str(self.home)}
+               "LOCAL_REPOS_DIR": str(self.projects), "HOME": str(self.home), **(env_extra or {})}
         result = subprocess.run(["python3", str(HOOK)], input=json.dumps(event),
                                 capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -835,6 +835,52 @@ class GuardrailsTest(unittest.TestCase):
 
     def test_deny_prevalece_sobre_ask(self):
         self.assertEqual(self.bash("./mvnw install -DskipTests && git push --force"), "deny")
+
+    # --- auditoria (workspace/.logs/guardrails.jsonl) ------------------------
+    def audit_records(self):
+        log = self.hub / "workspace" / ".logs" / "guardrails.jsonl"
+        if not log.exists():
+            return []
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+    def test_deny_e_ask_sao_registrados_sem_o_comando(self):
+        self.assertEqual(self.decide("Bash", {"command": "git push --mirror origin"}, self.ws_feat,
+                                     session_id="sessao-1"), "deny")
+        self.assertEqual(self.bash("gh pr merge 12 --squash", cwd=self.ws_feat), "ask")
+        records = self.audit_records()
+        self.assertEqual([r["decision"] for r in records], ["deny", "ask"])
+        first = records[0]
+        self.assertEqual((first["session"], first["tool"], first["cwd"]), ("sessao-1", "Bash", str(self.ws_feat)))
+        self.assertTrue(first["reasons"] and first["reasons"][0].startswith("AGENTS.md §4"))
+        self.assertRegex(first["ts"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$")
+        self.assertNotIn("--mirror origin", json.dumps(records))
+
+    def test_comando_permitido_nao_e_registrado(self):
+        self.assertEqual(self.bash("git status", cwd=self.ws_feat), "segue")
+        self.assertEqual(self.audit_records(), [])
+
+    def test_segredo_negado_nao_vai_para_o_registro(self):
+        token = "ghp_" + "c3D4" * 9
+        self.stage("src/gh.ts", f"const t = '{token}';\n")
+        self.assertEqual(self.commit()[0], "deny")
+        self.assertNotIn(token, json.dumps(self.audit_records()))
+
+    def test_registro_grande_e_rotacionado(self):
+        log = self.hub / "workspace" / ".logs" / "guardrails.jsonl"
+        log.parent.mkdir(parents=True)
+        log.write_text("x" * (1024 * 1024 + 1))
+        self.assertEqual(self.bash("git push --mirror origin", cwd=self.ws_feat), "deny")
+        self.assertTrue((log.parent / "guardrails.jsonl.1").exists())
+        self.assertEqual(len(self.audit_records()), 1)
+
+    def test_registro_pode_ser_desligado(self):
+        self.assertEqual(self.decide("Bash", {"command": "git push --mirror origin"}, self.ws_feat,
+                                     env_extra={"HUB_GUARDRAILS_AUDIT": "0"}), "deny")
+        self.assertEqual(self.audit_records(), [])
+
+    def test_falha_ao_gravar_o_registro_nao_muda_a_decisao(self):
+        (self.hub / "workspace" / ".logs").write_text("arquivo no lugar da pasta")
+        self.assertEqual(self.bash("git push --mirror origin", cwd=self.ws_feat), "deny")
 
     # --- robustez -----------------------------------------------------------
     def test_json_invalido_segue(self):

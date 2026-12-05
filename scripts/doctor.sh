@@ -98,10 +98,11 @@ else
     avisa "python3 $python_version: sem tomllib (< $PYTHON_TOMLLIB), o hook não verifica dependência nova em pyproject.toml, Pipfile e *.versions.toml."
   fi
   # Evento sintético: um push --force é sempre negado. Sem "deny", o hook não está protegendo.
+  # HUB_GUARDRAILS_AUDIT=0: o teste não entra no registro de auditoria.
   event="$(python3 -c 'import json, sys; print(json.dumps({"tool_name": "Bash", "cwd": sys.argv[1],
     "tool_input": {"command": "git push --force origin doctor-check"}}))' "$HUB_ROOT")"
   limit=(); command -v timeout >/dev/null 2>&1 && limit=(timeout 30)
-  hook_output="$(printf '%s' "$event" | "${limit[@]}" python3 "$HOOK" 2>&1)"
+  hook_output="$(printf '%s' "$event" | HUB_GUARDRAILS_AUDIT=0 "${limit[@]}" python3 "$HOOK" 2>&1)"
   if [[ "$hook_output" == *'"permissionDecision": "deny"'* ]]; then
     ok "hook de guardrails responde (git push --force negado)"
   else

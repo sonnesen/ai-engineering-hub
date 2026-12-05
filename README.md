@@ -186,6 +186,15 @@ chamados pelo caminho relativo à raiz: `scripts/test.sh`, `tests/run.sh`, `scri
 cleanup pede confirmação). Atenção: o `run-sensors.sh` executa o build e os testes do repositório alvo, ou seja,
 código desse repositório. O `tests/check-docs.sh` confere que todo script liberado existe.
 
+**Auditoria.** Cada decisão `deny` ou `ask` é registrada em `workspace/.logs/guardrails.jsonl` (ignorado pelo
+git e preservado pelo `cleanup-workspace.sh`). Cada linha traz data UTC, sessão, ferramenta, pasta, decisão e
+motivos. O comando e o conteúdo **nunca** são gravados, porque podem conter segredos. Os motivos citam no
+máximo caminhos, branches, refspecs ou os primeiros termos de um comando `gh`. Acima de 1 MiB, o arquivo vira
+`guardrails.jsonl.1` (só um antigo é mantido). Falha ao gravar não muda a decisão. `HUB_GUARDRAILS_AUDIT=0`
+desliga o registro (o evento sintético do `scripts/doctor.sh` usa). O registro serve para
+reavaliar os guardrails: qual regra ainda pega algo, qual pede confirmação demais.
+O `scripts/list-workspaces.sh` resume as contagens.
+
 Limitações:
 - A escrita via Bash é detectada por heurística, nos comandos listados acima. Scripts, interpretadores
   (`python -c`, `node -e`) e `find -delete` não são verificados, nem builds e instalações rodados num repositório
@@ -411,6 +420,8 @@ Somente leitura. Lista cada `workspace/<repo>-<branch>` com modo (worktree/clone
 cleanup recusaria perder (alterações, commits fora de qualquer remoto e, em clone, stash), estado do PR da branch
 (via `gh`; `--no-pr` pula) e a última execução do `run-sensors.sh`. No fim, sugere
 `scripts/cleanup-workspace.sh workspace/<x> --yes` para os workspaces com PR mergeado ou fechado e sem pendências.
+Se houver registro de auditoria do hook, termina com as contagens (ex.: `Guardrails desde 2026-12-01: 1 negada,
+2 confirmações pedidas`).
 
 ```
 WORKSPACE                 MODO      BRANCH            PENDÊNCIAS    PR           SENSORES
