@@ -48,6 +48,8 @@ ai-engineering-hub/
 │       ├── sensors-metrics.sh # run-sensors.sh: contagem de testes e cobertura
 │       └── sensors-compare.sh # run-sensors.sh: regressões e limite de tentativas
 ├── templates/pr-body.md      # modelo de corpo de PR para os repositórios alvo
+├── docs/
+│   └── hub-maintenance.md    # como evoluir o próprio Hub (AGENTS.md §6, carregado sob demanda)
 ├── tests/                    # testes dos scripts, do hook e da documentação
 ├── stacks/                   # guias por linguagem/framework (padrões + sensores)
 │   ├── java-core.md          # base obrigatória para qualquer projeto Java
@@ -435,7 +437,7 @@ cada PR e em cada push na `master`, com Python 3.9 (mínimo do hook), 3.11 (prim
 | `shellcheck` | scripts e testes de shell (obrigatório no CI; local, roda se instalado) |
 | `tests/run.sh` | detecção de stack, `cleanup-workspace.sh`, `prepare-workspace.sh`, `run-sensors.sh`, `list-workspaces.sh` e `doctor.sh` (com ferramentas falsas) e `inventory.sh` |
 | `tests/test_guardrails.py` | decisões do hook de guardrails (permitida, negada, pede confirmação) |
-| `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink, actions do CI fixadas por SHA, scripts do allowlist existem |
+| `tests/check-docs.sh` | caminhos citados existem, todo guia/workflow aparece no `AGENTS.md`/`README.md`, `CLAUDE.md` é symlink, actions do CI fixadas por SHA, scripts do allowlist existem, `AGENTS.md` dentro do limite de linhas |
 
 Os testes de shell usam um executor próprio em bash puro (`tests/run.sh`), sem dependências externas: cada
 função `test_*` de um arquivo `tests/*_test.sh` roda isolada, com diretório temporário em `$TEST_TMP`.
@@ -449,7 +451,7 @@ Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo ap
 - **Sensor novo ou alterado num guia:** atualize o plano correspondente em `scripts/lib/sensors-plan.sh` e
   `tests/run_sensors_test.sh`. Leitura de contagens e cobertura de uma ferramenta nova: `scripts/lib/sensors-metrics.sh`.
 - **Novo framework Java:** crie `stacks/java-<framework>.md` com `java-core.md` como pré-requisito, adicione a linha
-  na tabela Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/lib/detect-stack.sh`.
+  na lista Java do `AGENTS.md` §2 e o termo de busca em `detect_java_stacks()` de `scripts/lib/detect-stack.sh`.
 - **Nova regra de detecção:** ajuste `scripts/lib/detect-stack.sh` e adicione o caso em `tests/detect_stack_test.sh`.
 - **Nova regra do hook:** coloque-a no módulo do assunto em `.claude/hooks/hub_guardrails/` (o mapa está na
   docstring do `guardrails.py`), registre a decisão com `decide()` de `core.py`, chame-a de `files.py` (escrita
@@ -457,5 +459,7 @@ Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo ap
   casos em `tests/test_guardrails.py`.
 - **Novo workflow:** crie `workflows/<nome>.md` com pré-requisitos, passos, critérios de parada e formato de entrega.
   Se ele abrir PR, cite `templates/pr-body.md` e acrescente lá a seção específica (o `tests/check-docs.sh` confere).
-- Mantenha o `AGENTS.md` curto: detalhes vão para `stacks/` e `workflows/`.
-- Mudanças no próprio Hub seguem o `AGENTS.md` §6: direto na pasta do Hub, sempre em branch e com PR.
+- Mantenha o `AGENTS.md` curto (o `tests/check-docs.sh` limita o número de linhas): detalhes vão para `stacks/`,
+  `workflows/` ou `docs/`.
+- Mudanças no próprio Hub seguem o `AGENTS.md` §6 e `docs/hub-maintenance.md`: direto na pasta do Hub, sempre em
+  branch e com PR.

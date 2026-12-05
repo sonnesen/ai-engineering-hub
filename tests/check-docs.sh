@@ -16,6 +16,7 @@
 #   9. Toda action dos workflows do CI está fixada por SHA completo (o Dependabot atualiza).
 #  10. Todo script no allowlist de .claude/settings.json existe e é executável.
 #  11. Todo workflow que manda rodar sensores, e o modelo de PR, citam scripts/run-sensors.sh.
+#  12. O AGENTS.md (lido em toda sessão) não passa de AGENTS_MAX_LINES linhas.
 # =============================================================================
 set -euo pipefail
 
@@ -29,10 +30,10 @@ if [[ ! -L CLAUDE.md || "$(readlink CLAUDE.md)" != "AGENTS.md" ]]; then
 fi
 
 # 2. Caminhos citados existem
-docs=(AGENTS.md README.md stacks/*.md workflows/*.md templates/*.md)
+docs=(AGENTS.md README.md stacks/*.md workflows/*.md templates/*.md docs/*.md)
 while IFS= read -r path; do
   [[ -e "$path" ]] || err "caminho citado não existe: $path"
-done < <(grep -ohE '(stacks|workflows|templates)/[a-z0-9-]+\.md|scripts/[a-z0-9/_-]+\.sh|\.claude/[a-z0-9/_.-]+\.(json|py)' \
+done < <(grep -ohE '(stacks|workflows|templates|docs)/[a-z0-9-]+\.md|scripts/[a-z0-9/_-]+\.sh|\.claude/[a-z0-9/_.-]+\.(json|py)' \
            "${docs[@]}" | sort -u)
 
 # 3. Guias de stack citados no AGENTS.md e no README.md
@@ -91,6 +92,13 @@ for doc in workflows/*.md templates/pr-body.md; do
     err "$doc fala de sensores, mas não cita scripts/run-sensors.sh"
   fi
 done
+
+# 12. AGENTS.md curto: detalhes vão para stacks/, workflows/, docs/ ou README.md
+AGENTS_MAX_LINES=90
+agents_lines="$(wc -l < AGENTS.md)"
+if [[ $agents_lines -gt $AGENTS_MAX_LINES ]]; then
+  err "AGENTS.md tem $agents_lines linhas (máximo $AGENTS_MAX_LINES): mova detalhes para docs/, stacks/ ou workflows/"
+fi
 
 if [[ $errors -gt 0 ]]; then
   printf '%d problema(s) de coerência na documentação.\n' "$errors" >&2
