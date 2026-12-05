@@ -65,6 +65,17 @@ trimestre:
 
 1. Para cada linha das tabelas acima, confirme que a falha ainda é possível (o modelo ainda tenta? o Claude Code
    já bloqueia sozinho?).
-2. Para cada defesa preventiva, procure nos PRs e nas sessões recentes algum caso que ela pegou.
-   Uma regra que ninguém liga a um incidente é candidata a remoção.
+2. Para cada defesa preventiva, procure algum caso que ela pegou. A fonte principal é o registro de auditoria
+   do hook, `workspace/.logs/guardrails.jsonl` (mais `guardrails.jsonl.1`, se houver), com uma linha por decisão
+   `deny`/`ask`. Para contar as decisões por motivo:
+
+   ```bash
+   cat workspace/.logs/guardrails.jsonl* | python3 -c 'import collections, json, sys
+   c = collections.Counter((r["decision"], m) for r in map(json.loads, sys.stdin) for m in r["reasons"])
+   for (d, m), n in c.most_common(): print(n, d, m)'
+   ```
+
+   Complemente com os PRs e as sessões recentes. Uma regra que nunca aparece no registro nem em incidente é
+   candidata a remoção. Um `ask` muito frequente indica atrito. O registro não diz se o usuário aprovou a
+   confirmação, então confirme com ele antes de afrouxar a regra.
 3. Remova uma defesa de cada vez, em PR próprio, com a justificativa e o teste ajustado. Registre a remoção aqui.
