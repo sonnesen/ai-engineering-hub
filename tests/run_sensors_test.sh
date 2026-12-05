@@ -514,6 +514,43 @@ django = "*"'
   assert_contains "$output" "Testes	pipenv run python manage.py test"
 }
 
+# --- Trecho de erro do sensor que falhou ---------------------------------------------
+test_sensor_vermelho_mostra_trecho_do_log() {
+  maven_project
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_CHECKSTYLE=1 "$SENSORS" "$APP"
+  assert_eq 1 "$status"
+  assert_contains "$output" "Trecho de $(last_run)/2-estilo.log:"
+  assert_contains "$output" "    1│ [ERROR] checkstyle violation"
+  assert_contains "$(cat "$(last_run)/resumo.md")" "| Estilo | \`mvn -B checkstyle:check\` | vermelho (saída 1) |"
+  [[ "$(cat "$(last_run)/resumo.md")" != *"│"* ]] || fail "o trecho não deve entrar na tabela do PR"
+}
+
+test_sensor_verde_nao_mostra_trecho() {
+  maven_project
+  sensors "$APP"
+  assert_eq 0 "$status"
+  [[ "$output" != *"Trecho de"* ]] || fail "sensor verde não deve mostrar trecho do log"
+}
+
+test_trecho_traz_primeiros_erros_e_fim_do_log() {
+  setup_hub; put pom.xml '<project/>'
+  fake_tool mvn 'for i in $(seq 1 200); do
+  case $i in
+    5) echo "[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0" ;;
+    7) printf "\033[31m[ERROR] Falha em a.ATest\033[0m\n" ;;
+    *) echo "linha $i" ;;
+  esac
+done; exit 1'
+  sensors "$APP"
+  assert_eq 1 "$status"
+  assert_contains "$output" "    7│ [ERROR] Falha em a.ATest"
+  assert_contains "$output" "  191│ linha 191"
+  assert_contains "$output" "  200│ linha 200"
+  assert_contains "$output" "     …"
+  [[ "$output" != *"  100│"* ]] || fail "o meio do log não deve aparecer"
+  [[ "$output" != *"    5│"* ]] || fail "linha [INFO] do Maven não é erro"
+}
+
 # --- Limite de 3 tentativas (AGENTS.md §4) -------------------------------------------
 three_runs() {  # roda 3 vezes com FAKE_CHECKSTYLE dos argumentos ($1 $2 $3)
   local i=0 code

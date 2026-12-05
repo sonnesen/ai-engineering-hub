@@ -164,3 +164,27 @@ unittest_counts() {
     }
     END { printf "%d %d %d", ran - failed - skipped, failed, skipped }'
 }
+
+# Trecho de um log de sensor que falhou, para o agente ver o erro sem abrir o arquivo:
+# as primeiras <máx.> linhas com cara de erro e as <fim> últimas linhas, com o número da linha
+# no log ("  42│ texto"), "…" nos saltos e cada linha cortada em 300 caracteres. Linhas [INFO]
+# do Maven ficam de fora da busca por erro ("Errors: 0" não é erro).
+log_excerpt() {  # <log> [máx. de linhas de erro (20)] [linhas do fim (10)]
+  strip_ansi < "$1" | awk -v max="${2:-20}" -v tail_n="${3:-10}" '
+    { text = substr($0, 1, 300); ring[NR % tail_n] = text }
+    found < max && !/^\[INFO\]/ && /ERROR|FAIL|Error|Exception|Traceback|error:|✗|✕/ {
+      found++; hit_nr[found] = NR; hit[found] = text
+    }
+    END {
+      first_tail = NR - tail_n + 1; if (first_tail < 1) first_tail = 1
+      prev = 0
+      for (k = 1; k <= found && hit_nr[k] < first_tail; k++) {
+        if (prev && hit_nr[k] > prev + 1) print "     …"
+        printf "%5d│ %s\n", hit_nr[k], hit[k]; prev = hit_nr[k]
+      }
+      for (i = first_tail; i <= NR; i++) {
+        if (prev && i > prev + 1) print "     …"
+        printf "%5d│ %s\n", i, ring[i % tail_n]; prev = i
+      }
+    }'
+}
