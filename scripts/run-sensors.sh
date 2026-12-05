@@ -12,7 +12,7 @@
 #
 # Organização: este arquivo trata argumentos, executa o plano e imprime a tabela; o resto fica em lib/:
 #   sensors-plan.sh     plano por stack (Java, Python, TypeScript/JavaScript)
-#   sensors-metrics.sh  contagem de testes e % de cobertura (logs, JUnit XML, JaCoCo)
+#   sensors-metrics.sh  contagem de testes, % de cobertura (logs, JUnit XML, JaCoCo) e trecho de erro
 #   sensors-compare.sh  sequência de falhas (limite de 3 tentativas) e regressões x baseline
 #
 # Uso:
@@ -38,6 +38,9 @@
 #
 # Cobertura de linhas em %: relatório XML/CSV do JaCoCo (no Gradle, habilite reports.xml),
 # linha TOTAL do pytest-cov e linha "All files" do jest/vitest (com cobertura ligada).
+#
+# Sensor que não fica verde: um trecho do log (linhas com erro e as últimas, com o número da linha)
+# vai para o stderr logo após o resultado, para o agente ver a falha sem abrir o .log; a tabela não muda.
 #
 # Limite de 3 tentativas (AGENTS.md §4): um sensor que não fica verde em 3 execuções seguidas
 # do mesmo workspace/módulo é marcado na tabela e em limite.tsv; o hook passa a pedir
@@ -211,6 +214,10 @@ for i in "${!P_NAME[@]}"; do
   fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$cmd" "$result" "${elapsed}s" "${metrics[*]}" >> "$TSV"
   log "  → $result (${elapsed}s)"
+  if [[ "$result" != verde* && -s "$log_file" ]]; then
+    log "  Trecho de $log_file:"
+    log_excerpt "$log_file" >&2
+  fi
 done
 
 # --- Limite de 3 tentativas (AGENTS.md §4) ------------------------------------

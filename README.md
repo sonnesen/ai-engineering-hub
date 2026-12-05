@@ -390,6 +390,10 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
   comparação; baselines antigas, sem essa coluna, são comparadas pelas contagens do texto.
 - Logs e resultados ficam em `workspace/.sensors/<workspace>/<módulo>/<data-hora>/`, fora do repositório alvo;
   o `cleanup-workspace.sh` os remove junto com o workspace.
+- Sensor que não fica verde ganha, no stderr e logo após o resultado, um **trecho do log**: até 20 linhas com
+  cara de erro (`ERROR`, `FAIL`, `Exception`, `Traceback`, `error:`...; linhas `[INFO]` do Maven não contam) e as
+  10 últimas, com o número da linha no `.log`. Assim o agente vê a falha sem abrir o arquivo. A tabela do PR
+  não muda.
 - Saída `0` só se algum sensor rodou e todos ficaram verdes; `1` se algum falhou ou se nenhum está configurado;
   `2` em erro de uso, stack sem guia ou monorepo sem módulo (ele pede o caminho do módulo); `3` se todos ficaram
   verdes, mas há regressão em relação à `--baseline`; `4` se algum sensor atingiu o limite de 3 tentativas.
