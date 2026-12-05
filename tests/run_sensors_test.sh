@@ -110,6 +110,27 @@ test_plano_typescript_com_pnpm_e_scripts() {
   [[ "$output" != *"node_modules ausente"* ]] || fail "não deveria avisar sobre node_modules"
 }
 
+test_plano_typescript_em_npm_workspaces_usa_scripts_da_raiz() {
+  setup_hub; put package-lock.json '{}'; mkdir -p "$APP/node_modules"
+  put package.json '{"workspaces": ["server", "web"],
+ "scripts": {"typecheck": "npm run typecheck --workspaces", "lint": "eslint .", "test": "npm test --workspaces"}}'
+  put server/package.json '{"devDependencies": {"typescript": "^5.6.0"}}'
+  put server/tsconfig.json '{}'
+  plan
+  assert_eq 0 "$status"
+  assert_contains "$output" "Stack : typescript"
+  assert_contains "$output" "Tipos	npm run typecheck"
+}
+
+test_plano_typescript_sem_typecheck_nem_tsconfig_na_raiz() {
+  setup_hub; mkdir -p "$APP/node_modules"
+  put package.json '{"workspaces": ["web"], "scripts": {"test": "vitest run"}}'
+  put web/tsconfig.json '{}'
+  plan
+  assert_eq 0 "$status"
+  assert_contains "$output" "Tipos	— (não configurado: sem script typecheck nem tsconfig.json na raiz)"
+}
+
 test_plano_javascript_sem_testes_e_sem_node_modules() {
   setup_hub
   put package.json '{"scripts": {"test": "echo \"Error: no test specified\" && exit 1"}}'

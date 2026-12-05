@@ -1,7 +1,8 @@
 # Guia de Stack — JavaScript
 
 Carregue este guia quando o repositório tiver `package.json` **sem** TypeScript: nenhum `tsconfig*.json`
-na raiz e nenhuma dependência `typescript` no `package.json`. Projeto com TypeScript → `stacks/typescript.md`.
+na raiz e nenhuma dependência `typescript` no `package.json` (em workspaces, nem nos pacotes). Projeto com
+TypeScript → `stacks/typescript.md`.
 
 ## 1. Descoberta rápida
 

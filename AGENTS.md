@@ -25,8 +25,8 @@ O `prepare-workspace.sh` informa a stack e os guias; confirme no arquivo de buil
   build, incluindo módulos filhos e `gradle/libs.versions.toml`: `spring-boot` → `stacks/java-spring.md`,
   `quarkus` → `stacks/java-quarkus.md`, `micronaut` → `stacks/java-micronaut.md`; nenhum → Java puro.
 - `pyproject.toml`, `requirements*.txt`, `setup.py`, `Pipfile`, `manage.py` → `stacks/python.md`.
-- `tsconfig*.json` ou dependência `typescript` → `stacks/typescript.md`; `package.json` sem TypeScript →
-  `stacks/javascript.md`.
+- `tsconfig*.json` ou dependência `typescript` (em workspaces, também nos pacotes) → `stacks/typescript.md`;
+  `package.json` sem TypeScript → `stacks/javascript.md`.
 - Monorepo sem build na raiz: o script lista as stacks por subpasta; **confirme com o usuário** os módulos que
   serão alterados e leia só os guias deles.
 - Stack sem guia (`android`, `go`, `dotnet`, `html-estatico`) ou `desconhecida`: não presuma a stack nem siga

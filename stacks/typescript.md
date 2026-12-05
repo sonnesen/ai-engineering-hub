@@ -1,7 +1,8 @@
 # Guia de Stack — TypeScript
 
 Carregue este guia quando o repositório tiver `tsconfig*.json` na raiz ou a dependência `typescript` no
-`package.json`. `package.json` sem TypeScript → `stacks/javascript.md`.
+`package.json`. Em workspaces (npm/yarn `workspaces`, `pnpm-workspace.yaml`), vale também o TypeScript só
+nos pacotes (ex.: `server/tsconfig.json`). `package.json` sem TypeScript → `stacks/javascript.md`.
 
 ## 1. Descoberta rápida
 
