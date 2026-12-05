@@ -79,4 +79,5 @@ Pastas e scripts: seção "Estrutura" do `README.md`. `workspace/` guarda as wor
 
 Se a tarefa for evoluir o Hub (guias, workflows, scripts, hook ou este arquivo), leia antes
 `docs/hub-maintenance.md`. Em resumo: trabalhe na pasta do Hub, sem `workspace/`, em branch criada **antes**
-de editar, com `scripts/test.sh` verde e PR. Os demais repositórios continuam intocáveis.
+de editar, com `scripts/test.sh` verde e PR. Os demais repositórios continuam intocáveis. Falha do harness
+corrigida ou guardrail novo → registre em `docs/failure-log.md`.

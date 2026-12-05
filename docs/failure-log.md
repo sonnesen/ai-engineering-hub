@@ -1,0 +1,70 @@
+# Registro de falhas do harness
+
+O Hub evolui como uma catraca: cada falha observada vira uma defesa permanente (regra, hook, checagem de script
+ou teste), e cada defesa aponta a falha que a justifica. Este registro guarda esse vínculo. Ele serve para:
+
+- saber por que cada guardrail existe antes de mudá-lo ou removê-lo;
+- reavaliar as defesas quando o modelo ou o Claude Code mudam (roteiro no fim);
+- evitar defesas especulativas: uma regra nova entra quando há uma falha que a motive.
+
+## Como registrar
+
+Ao corrigir uma falha do harness (o agente fez algo que não devia, ou uma regra travou trabalho legítimo),
+acrescente uma linha em **Falhas observadas**, no mesmo PR da correção. Use a data da observação, a falha em uma
+frase, a defesa criada e o teste que a fixa. Correções de estilo (ex.: avisos do shellcheck) não entram.
+
+Ao criar um módulo novo em `.claude/hooks/hub_guardrails/`, acrescente-o em **Defesas por módulo do hook**.
+O `tests/check-docs.sh` confere que todo módulo aparece aqui.
+
+## Falhas observadas
+
+| Data | Falha observada | Defesa | Coberta por |
+|---|---|---|---|
+| 2026-12-03 | Com `--yes`, o `cleanup-workspace.sh` removia o workspace com alterações e commits não enviados, e o trabalho se perdia | Cleanup recusa trabalho pendente; descarte só com `--force` (que o hook faz pedir confirmação) | `tests/cleanup_test.sh`: `test_worktree_com_alteracao_e_recusada_mesmo_com_yes`, `test_clone_com_stash_e_recusado` |
+| 2026-12-04 | O hook e o prepare ignoravam em silêncio linhas do `.env` com `export`, aspas simples ou comentário no fim | Leitura única do `.env` com aviso do que é ignorado | `tests/prepare_test.sh`: `test_env_aceita_export_aspas_simples_e_espacos`, `test_env_avisa_chave_desconhecida_e_linha_invalida` |
+| 2026-12-04 | `git push origin HEAD` (ou `@`) estando em `main` passava pelo hook; `--mirror` também | `HEAD`/`@` resolvidos para a branch atual; `--mirror` negado; `--all` pede confirmação | `tests/test_guardrails.py`: `test_push_de_head_estando_em_main_e_negado`, `test_push_mirror_e_negado` |
+| 2026-12-04 | Em repositórios cuja branch padrão é `develop`, commit e push nela passavam | Branch protegida inclui a padrão do remoto (`<remote>/HEAD`) | `tests/test_guardrails.py`: `test_commit_na_branch_padrao_develop_e_negado` |
+| 2026-12-04 | `source` de uma lib em zsh quebrava adiante com erro obscuro | Libs param com mensagem clara fora do bash | `tests/detect_stack_test.sh`: `test_detect_stack_fora_do_bash_para_com_mensagem` |
+| 2026-12-04 | O hook não protegia a si mesmo, não barrava segredos no commit e `GIT_DIR`/`--work-tree` escapavam da regra dos repositórios locais | Editar hook/settings pede confirmação; commit com segredo é negado sem mostrar o valor; regras de git valem para o repositório apontado | `tests/test_guardrails.py`: `test_editar_hook_ou_settings_pede_confirmacao`, `test_commit_com_segredo_no_conteudo_e_negado_sem_repetir_o_valor`, `test_git_com_git_dir_de_repo_local_e_negado` |
+| 2026-12-04 | O `-C` de um `git` vazava para os comandos seguintes da mesma linha | Contexto de diretório por segmento de comando | `tests/test_guardrails.py`: `test_git_c_nao_vaza_para_os_comandos_seguintes` |
+| 2026-12-04 | Corpo de PR enviado por heredoc com a linha `git push origin master` era negado como push, travando a entrega | Corpo de heredoc é texto, salvo quando um shell o executa | `tests/test_guardrails.py`: `test_corpo_de_heredoc_nao_e_lido_como_comando`, `test_heredoc_executado_por_shell_ou_sem_fim_continua_verificado` |
+| 2026-12-04 | `git switch -c feat/x && git commit` partindo da `master` era negado; `git switch main && git commit` passava | Troca de branch anterior no mesmo comando é considerada | `tests/test_guardrails.py`: `test_criar_branch_e_commitar_no_mesmo_comando_segue`, `test_troca_de_branch_que_nao_libera_continua_negada` |
+| 2026-12-05 | O prepare criava workspace na branch padrão do remoto (ex.: `develop`); o erro só aparecia no commit | Prepare recusa a branch padrão nos dois modos | `tests/prepare_test.sh`: `test_worktree_recusa_a_branch_padrao_do_remoto`, `test_clone_recusa_a_branch_padrao_e_descarta_o_clone` |
+| 2026-12-05 | `feat/a-b` e `feat-a/b` geravam a mesma pasta, e o prepare sugeria um cleanup que apagaria o workspace da outra branch | Prepare recusa a colisão; cleanup só remove o workspace da branch informada | `tests/prepare_test.sh`: `test_worktree_recusa_branch_que_colide_com_workspace_existente`; `tests/cleanup_test.sh`: `test_repo_branch_recusa_workspace_de_outra_branch_com_mesma_pasta` |
+
+## Defesas por módulo do hook
+
+Origem "preventiva" significa que a regra veio do desenho inicial do Hub, sem falha registrada. Essas são as
+primeiras candidatas a revisão no roteiro de obsolescência.
+
+| Módulo (`.claude/hooks/hub_guardrails/`) | O que impõe | Origem |
+|---|---|---|
+| `core.py` | Caminhos, branches protegidas, `decide()`/`emit()` | Preventiva; branch padrão do remoto em 2026-12-04 |
+| `files.py` | Escrita de arquivos: Hub em branch protegida, repositórios locais, hook e settings | Preventiva; autoproteção em 2026-12-04 |
+| `markers.py` | Marcadores que desligam sensores pedem confirmação (§4) | Preventiva |
+| `changes.py` | CI, migrations, contratos e dependências novas pedem confirmação (§4) | Preventiva |
+| `shell.py` | Leitura de segmentos e heredocs | Heredoc em 2026-12-04 |
+| `git.py` | Push/commit em branch protegida, `--force`, `--mirror`, git em repositórios locais | Preventiva; `HEAD`/`@`, `GIT_DIR`, troca de branch em 2026-12-04 |
+| `commit_secrets.py` | Commit com segredos | 2026-12-04 |
+| `commands.py` | `gh` com efeito externo, cleanup `--force`, pular testes, pacotes novos, limite de tentativas | Preventiva |
+| `bash.py` | Aplica as regras a cada segmento de comando | Preventiva |
+
+## Defesas aguardando falha
+
+Defesas consideradas e **não** adotadas por falta de falha observada. Elas entram quando a falha acontecer.
+
+- **Hook `Stop` que confere sensores verdes antes de encerrar.** Entra se um PR for aberto com sensor vermelho
+  sem a falha estar declarada no corpo.
+- **Hook `PostToolUse` que roda testes após cada edição.** Os sensores levam minutos, e a validação já é exigida
+  pela §3. Entra se o agente acumular várias edições quebradas antes de rodar os sensores.
+
+## Roteiro de obsolescência
+
+Rode este roteiro ao adotar um modelo novo ou uma versão do Claude Code que muda hooks ou permissões, ou a cada
+trimestre:
+
+1. Para cada linha das tabelas acima, confirme que a falha ainda é possível (o modelo ainda tenta? o Claude Code
+   já bloqueia sozinho?).
+2. Para cada defesa preventiva, procure nos PRs e nas sessões recentes algum caso que ela pegou.
+   Uma regra que ninguém liga a um incidente é candidata a remoção.
+3. Remova uma defesa de cada vez, em PR próprio, com a justificativa e o teste ajustado. Registre a remoção aqui.
