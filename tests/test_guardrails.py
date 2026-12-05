@@ -38,7 +38,11 @@ def git_init(path, branch, default_branch=None):
 
 class GuardrailsTest(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
+        # addCleanup (e não tearDown): os testes que chamam self.setUp() de novo, para um
+        # repositório limpo por subTest, também têm o diretório anterior removido.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self._tmp = tmp
         root = Path(self._tmp.name).resolve()
         self.projects = root / "projects"           # $LOCAL_REPOS_DIR
         self.hub = self.projects / "hub"            # Hub (dentro de LOCAL_REPOS_DIR, como no uso real)
@@ -53,9 +57,6 @@ class GuardrailsTest(unittest.TestCase):
         git_init(self.ws_feat, "feat/x", default_branch="main")
         self.ws_develop = self.hub / "workspace" / "repo-develop"  # branch padrão: develop
         git_init(self.ws_develop, "develop", default_branch="develop")
-
-    def tearDown(self):
-        self._tmp.cleanup()
 
     # --- auxiliares ---------------------------------------------------------
     def decide(self, tool, tool_input, cwd=None):
