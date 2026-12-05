@@ -616,6 +616,43 @@ class GuardrailsTest(unittest.TestCase):
     def test_gh_pr_create_e_view_seguem(self):
         self.assertEqual(self.bash("gh pr create --fill && gh pr view 12 && gh release list"), "segue")
 
+    def test_gh_api_com_efeito_irreversivel_pede_confirmacao(self):
+        for command in (
+                "gh api -X PUT repos/o/r/pulls/12/merge",
+                "gh api --method PUT /repos/o/r/pulls/12/merge -f merge_method=squash",
+                "gh api --method=put https://api.github.com/repos/o/r/pulls/12/merge",
+                "gh api -XPUT repos/o/r/pulls/12/merge",
+                "gh api repos/o/r/merges -f base=master -f head=feat/x",  # -f sem -X: POST
+                "gh api -X DELETE repos/o/r/git/refs/heads/feat/x",
+                "gh api -X PATCH repos/o/r/git/refs/heads/master -f sha=abc -F force=true",
+                "gh api -X POST repos/o/r/branches/master/rename -f new_name=old",
+                "gh api -X PUT repos/o/r/contents/README.md -f message=x -f content=eA==",
+                "gh api -X DELETE repos/o/r/contents/src/app.py?ref=master",
+                "gh api repos/o/r/releases -f tag_name=v1",
+                "gh api -X DELETE repos/o/r/releases/123",
+                "gh api -X DELETE repos/o/r",
+                "gh api -X PATCH repos/o/r -F archived=true",
+                "GH_TOKEN=x gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "ask")
+
+    def test_gh_api_de_leitura_ou_sem_efeito_irreversivel_segue(self):
+        for command in (
+                "gh api repos/o/r/pulls/12/merge",                   # GET: o PR já foi mergeado?
+                "gh api repos/o/r/git/refs/heads/master --jq .object.sha",
+                "gh api repos/o/r/contents/README.md -q .content",
+                "gh api repos/o/r/releases/latest",
+                "gh api -X GET repos/o/r/merges",
+                "gh api -X POST repos/o/r/git/refs -f ref=refs/heads/feat/y -f sha=abc",  # criar branch
+                "gh api repos/o/r/issues/12/comments -f body='feito: -X DELETE repos/o/r'",
+                "gh api repos/o/r/pulls/12/reviews -f event=COMMENT -f body=ok",
+                "gh api graphql -f query='query { viewer { login } }'",
+                "gh api -H 'Accept: application/vnd.github+json' repos/o/r",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "segue")
+
     def test_apagar_branch_remota_com_delete_pede_confirmacao(self):
         self.assertEqual(self.bash("git push origin --delete feat/x", cwd=self.ws_feat), "ask")
 
