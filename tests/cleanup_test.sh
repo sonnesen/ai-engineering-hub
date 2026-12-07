@@ -9,7 +9,7 @@ setup_hub() {
   HUB="$TEST_TMP/hub"; WS="$HUB/workspace"; CLEANUP="$HUB/scripts/cleanup-workspace.sh"
   mkdir -p "$HUB/scripts/lib" "$WS"
   cp "$HUB_ROOT/scripts/cleanup-workspace.sh" "$CLEANUP"
-  cp "$HUB_ROOT/scripts/lib/require-git.sh" "$HUB/scripts/lib/"
+  cp "$HUB_ROOT/scripts/lib/require-git.sh" "$HUB_ROOT/scripts/lib/config.sh" "$HUB/scripts/lib/"
   git init -q --bare -b main "$TEST_TMP/origin.git"
   git clone -q "$TEST_TMP/origin.git" "$TEST_TMP/seed" 2>/dev/null
   echo a > "$TEST_TMP/seed/a"
@@ -214,4 +214,92 @@ test_repo_branch_remove_workspace_da_propria_branch() {
   setup_hub; new_worktree feat/a-b app-feat-a-b
   run "$CLEANUP" app feat/a-b --yes
   assert_eq 0 "$status"; assert_not_exists "$WS/app-feat-a-b"
+}
+
+# --- --delete-branch -------------------------------------------------------------
+has_branch() { git -C "$TEST_TMP/main" show-ref --verify --quiet "refs/heads/$1"; }
+# Repositórios locais em $TEST_TMP (o "main" faz o papel de $LOCAL_REPOS_DIR/<repo>).
+cleanup_local() { run env LOCAL_REPOS_DIR="$TEST_TMP" "$CLEANUP" "$@"; }
+
+test_delete_branch_sem_commits_proprios_apaga_a_branch() {
+  # Auditoria: a branch não tem commits além de origin/main.
+  setup_hub; new_worktree audit/x wt
+  run "$CLEANUP" "$WS/wt" --yes --delete-branch
+  assert_eq 0 "$status"; assert_not_exists "$WS/wt"
+  ! has_branch audit/x || fail "a branch audit/x deveria ter sido apagada"
+  assert_contains "$output" "Branch local 'audit/x' apagada"
+}
+
+test_delete_branch_com_commit_so_local_nao_remove_nada() {
+  setup_hub; new_worktree b1 wt
+  echo y >> "$WS/wt/a"; git -C "$WS/wt" commit -qam c
+  run "$CLEANUP" "$WS/wt" --yes --delete-branch
+  assert_eq 1 "$status"; assert_exists "$WS/wt"
+  has_branch b1 || fail "a branch b1 deveria ser preservada"
+  assert_contains "$output" "Commits da branch 'b1' fora de qualquer remoto"
+}
+
+test_delete_branch_com_branch_enviada_apaga() {
+  setup_hub; new_worktree b1 wt
+  echo y >> "$WS/wt/a"; git -C "$WS/wt" commit -qam c; git -C "$WS/wt" push -q origin b1 2>/dev/null
+  run "$CLEANUP" "$WS/wt" --yes --delete-branch
+  assert_eq 0 "$status"; assert_not_exists "$WS/wt"
+  ! has_branch b1 || fail "a branch b1 deveria ter sido apagada"
+}
+
+test_delete_branch_busca_merge_feito_depois_do_prepare() {
+  # O merge chega ao remoto por fora; só o fetch do cleanup mostra que os commits estão lá.
+  setup_hub; new_worktree b1 wt
+  echo y >> "$WS/wt/a"; git -C "$WS/wt" commit -qam c
+  git -C "$TEST_TMP/seed" fetch -q "$TEST_TMP/main" b1
+  git -C "$TEST_TMP/seed" merge -q --ff-only FETCH_HEAD
+  git -C "$TEST_TMP/seed" push -q origin main
+  run "$CLEANUP" "$WS/wt" --yes --delete-branch
+  assert_eq 0 "$status"
+  ! has_branch b1 || fail "a branch b1 deveria ter sido apagada"
+}
+
+test_delete_branch_em_head_destacado_nao_remove_nada() {
+  setup_hub; git -C "$TEST_TMP/main" worktree add -q --detach "$WS/wt" origin/main 2>/dev/null
+  run "$CLEANUP" "$WS/wt" --yes --delete-branch
+  assert_eq 1 "$status"; assert_exists "$WS/wt"
+  assert_contains "$output" "HEAD destacado"
+}
+
+test_sem_delete_branch_preserva_e_sugere_a_flag() {
+  setup_hub; new_worktree b1 wt
+  run "$CLEANUP" "$WS/wt" --yes
+  assert_eq 0 "$status"; has_branch b1 || fail "a branch b1 deveria ser preservada"
+  assert_contains "$output" "cleanup-workspace.sh main b1 --delete-branch"
+}
+
+test_delete_branch_sem_workspace_apaga_do_repositorio_local() {
+  # Workspace removido antes (cleanup sem a flag): a branch ficou no repositório local.
+  setup_hub; new_worktree audit/x main-audit-x
+  run "$CLEANUP" "$WS/main-audit-x" --yes
+  has_branch audit/x || fail "pré-condição: a branch deveria existir"
+  cleanup_local main audit/x --yes --delete-branch
+  assert_eq 0 "$status"
+  ! has_branch audit/x || fail "a branch audit/x deveria ter sido apagada"
+}
+
+test_delete_branch_sem_workspace_recusa_commits_so_locais() {
+  setup_hub; new_worktree b1 main-b1
+  echo y >> "$WS/main-b1/a"; git -C "$WS/main-b1" commit -qam c
+  run "$CLEANUP" "$WS/main-b1" --yes
+  cleanup_local main b1 --yes --delete-branch
+  assert_eq 1 "$status"; has_branch b1 || fail "a branch b1 deveria ser preservada"
+}
+
+test_delete_branch_recusa_branch_protegida() {
+  setup_hub
+  cleanup_local main main --yes --delete-branch
+  assert_eq 1 "$status"; has_branch main || fail "a main deveria ser preservada"
+  assert_contains "$output" "branch protegida"
+}
+
+test_delete_branch_sem_workspace_e_sem_branch_falha() {
+  setup_hub
+  cleanup_local main nao-existe --yes --delete-branch
+  assert_eq 1 "$status"; assert_contains "$output" "não existe"
 }

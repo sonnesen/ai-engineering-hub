@@ -7,8 +7,9 @@
 - Somente leitura: nenhum commit, push ou PR. Pode-se executar build/testes/linters (geram artefatos
   locais no workspace, que é descartável).
 - Workspace: `scripts/prepare-workspace.sh <repo> audit/<aaaa-mm-dd>`.
-- Ao final, remova o workspace com `scripts/cleanup-workspace.sh` (salve o relatório antes, fora de `workspace/`, se for mantê-lo;
-  o cleanup também apaga os resultados do `run-sensors.sh`).
+- Ao final, remova o workspace com `scripts/cleanup-workspace.sh <repo> audit/<aaaa-mm-dd> --delete-branch` (salve o
+  relatório antes, fora de `workspace/`, se for mantê-lo; o cleanup também apaga os resultados do `run-sensors.sh`,
+  e o `--delete-branch` apaga a branch de auditoria, que não tem commits, do repositório local).
 - Para escolher o que auditar entre vários repositórios, `scripts/inventory.sh` dá a visão geral (stack, atividade, CI, testes).
 - Fatos com evidência (arquivo, linha, saída de comando). Suposições marcadas como tal.
 

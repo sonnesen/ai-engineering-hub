@@ -5,7 +5,7 @@
 #
 #   - Worktree  (workspace/<x>/.git é ARQUIVO): `git worktree remove`
 #     + `git worktree prune` no repositório principal. A branch é preservada
-#     (pode haver PR aberto).
+#     (pode haver PR aberto), salvo com --delete-branch.
 #   - Clone     (workspace/<x>/.git é DIRETÓRIO): remove a pasta.
 #
 # Trabalho pendente RECUSA a remoção (mesmo com --yes), a menos que --force:
@@ -14,12 +14,17 @@
 #     e entradas de stash (tudo isso se perde com a pasta);
 #   - ambos: commits não enviados dentro de submódulos.
 #
+# --delete-branch apaga também a branch local do repositório principal, só se todos os commits
+# dela estiverem em algum remoto (após `git fetch --prune`) e ela não for protegida (main, master
+# ou a padrão do remoto); senão nada é removido. Com <repo> <branch>, vale mesmo se o workspace
+# já foi removido: apaga a branch de $LOCAL_REPOS_DIR/<repo>.
+#
 # Também remove os resultados do run-sensors.sh desse workspace (workspace/.sensors/<x>).
 # Só remove caminhos que estejam estritamente dentro de <hub>/workspace/.
 #
 # Uso:
-#   scripts/cleanup-workspace.sh <nome-do-repo> <nome-da-branch> [--yes] [--force]
-#   scripts/cleanup-workspace.sh <caminho-do-workspace>         [--yes] [--force]
+#   scripts/cleanup-workspace.sh <nome-do-repo> <nome-da-branch> [--yes] [--force] [--delete-branch]
+#   scripts/cleanup-workspace.sh <caminho-do-workspace>         [--yes] [--force] [--delete-branch]
 # =============================================================================
 set -euo pipefail
 
@@ -33,23 +38,28 @@ die()  { printf '\033[1;31m[cleanup] ERRO:\033[0m %s\n' "$*" >&2; exit 1; }
 usage() {
   cat <<EOF
 Uso:
-  $(basename "$0") <nome-do-repo> <nome-da-branch> [--yes]
-  $(basename "$0") <caminho-do-workspace> [--yes]
+  $(basename "$0") <nome-do-repo> <nome-da-branch> [--yes] [--delete-branch]
+  $(basename "$0") <caminho-do-workspace> [--yes] [--delete-branch]
 
-  --yes, -y   Não pede confirmação (não autoriza perder trabalho pendente).
-  --force     Remove mesmo com trabalho pendente (alterações não commitadas,
-              commits não enviados, stash). O trabalho é DESCARTADO.
+  --yes, -y        Não pede confirmação (não autoriza perder trabalho pendente).
+  --force          Remove mesmo com trabalho pendente (alterações não commitadas,
+                   commits não enviados, stash). O trabalho é DESCARTADO.
+  --delete-branch  Apaga também a branch local da worktree, se todos os commits
+                   dela estiverem em algum remoto (ex.: PR mergeado ou branch
+                   enviada). Com <repo> <branch>, vale sem workspace.
 EOF
 }
 
 # --- Argumentos --------------------------------------------------------------
 ASSUME_YES=false
 FORCE=false
+DELETE_BRANCH=false
 ARGS=()
 for arg in "$@"; do
   case "$arg" in
     -y|--yes) ASSUME_YES=true ;;
     --force) FORCE=true ;;
+    --delete-branch) DELETE_BRANCH=true ;;
     -h|--help) usage; exit 0 ;;
     *) ARGS+=("$arg") ;;
   esac
@@ -65,7 +75,69 @@ esac
 source "$HUB_ROOT/scripts/lib/require-git.sh"
 require_git
 
+confirm() {
+  $ASSUME_YES && return 0
+  local answer
+  # Sem entrada (ex.: `! comando` no Claude Code ou stdin em /dev/null), a pergunta não tem quem a
+  # responda: falha com a saída, em vez de um "Cancelado." que parece decisão do usuário.
+  if ! read -r -p "$1 [s/N] " answer; then
+    printf '\n' >&2
+    die "Sem entrada para confirmar (terminal não interativo). Para remover sem pergunta, repita com --yes."
+  fi
+  [[ "$answer" =~ ^[sSyY]$ ]]
+}
+
+# Trabalho que seria perdido; cada item é um bloco de texto para o relatório.
+PENDING=()
+
+pending_add() {  # <título> <detalhes>
+  local details
+  details="$(printf '%s\n' "$2" | head -n 20)"
+  [[ "$(printf '%s\n' "$2" | wc -l)" -gt 20 ]] && details+=$'\n  ...'
+  PENDING+=("$1:"$'\n'"$(printf '%s\n' "$details" | sed 's/^/    /')")
+}
+
+# Apaga a branch local só se nada se perde: todos os commits dela estão em algum remoto.
+check_branch_deletable() {  # <repositório principal> <branch>; morre (sem remover nada) se não puder
+  local repo="$1" branch="$2" default unpushed
+  git -C "$repo" show-ref --verify --quiet "refs/heads/$branch" \
+    || die "A branch '$branch' não existe em $repo. Nada foi removido."
+  default="$(git -C "$repo" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  case "$branch" in
+    main|master|"${default#origin/}") die "Recusado: '$branch' é branch protegida (AGENTS.md §4). Nada foi removido." ;;
+  esac
+  # PR mergeado depois do prepare: as referências remotas locais ainda não têm o merge.
+  git -C "$repo" fetch --quiet --prune origin 2>/dev/null \
+    || warn "git fetch falhou; a verificação usa as referências remotas já conhecidas."
+  unpushed="$(git -C "$repo" log --oneline "refs/heads/$branch" --not --remotes)"
+  if [[ -n "$unpushed" ]]; then
+    pending_add "Commits da branch '$branch' fora de qualquer remoto" "$unpushed"
+    printf '  %s\n' "${PENDING[@]}" >&2
+    die "A branch '$branch' tem commits que só existem nela; nada foi removido.
+       Envie-os (git push) ou repita sem --delete-branch. PR mergeado com squash também cai aqui:
+       confira no GitHub e apague a branch à mão."
+  fi
+}
+
+delete_branch() {  # <repositório principal> <branch>
+  git -C "$1" branch -D "$2" >/dev/null || die "Falha ao apagar a branch '$2' em $1."
+  log "Branch local '$2' apagada de $1 (todos os commits dela estão no remoto)."
+}
+
 [[ -d "$WORKSPACE_DIR" ]] || die "Diretório workspace/ não existe: $WORKSPACE_DIR"
+
+# --delete-branch com <repo> <branch> e sem workspace: só apaga a branch do repositório local.
+if [[ ! -e "$TARGET" && $DELETE_BRANCH == true && ${#ARGS[@]} -eq 2 ]]; then
+  # shellcheck source=lib/config.sh
+  source "$HUB_ROOT/scripts/lib/config.sh"
+  MAIN_REPO="$LOCAL_REPOS_DIR/${ARGS[0]}"
+  [[ -d "$MAIN_REPO/.git" ]] || die "Workspace não encontrado ($TARGET) e repositório local inexistente: $MAIN_REPO"
+  log "Workspace já removido; apagando só a branch '${ARGS[1]}' de $MAIN_REPO."
+  check_branch_deletable "$MAIN_REPO" "${ARGS[1]}"
+  confirm "Apagar a branch local '${ARGS[1]}' de '$MAIN_REPO'?" || { log "Cancelado."; exit 0; }
+  delete_branch "$MAIN_REPO" "${ARGS[1]}"
+  exit 0
+fi
 [[ -e "$TARGET" ]] || die "Workspace não encontrado: $TARGET"
 
 # --- Guardrail: o alvo precisa estar estritamente dentro de workspace/ -------
@@ -97,28 +169,6 @@ remove_sensor_results() {
     rm -rf -- "$results"
     log "Resultados dos sensores removidos: $results"
   fi
-}
-
-confirm() {
-  $ASSUME_YES && return 0
-  local answer
-  # Sem entrada (ex.: `! comando` no Claude Code ou stdin em /dev/null), a pergunta não tem quem a
-  # responda: falha com a saída, em vez de um "Cancelado." que parece decisão do usuário.
-  if ! read -r -p "$1 [s/N] " answer; then
-    printf '\n' >&2
-    die "Sem entrada para confirmar (terminal não interativo). Para remover sem pergunta, repita com --yes."
-  fi
-  [[ "$answer" =~ ^[sSyY]$ ]]
-}
-
-# Trabalho que seria perdido; cada item é um bloco de texto para o relatório.
-PENDING=()
-
-pending_add() {  # <título> <detalhes>
-  local details
-  details="$(printf '%s\n' "$2" | head -n 20)"
-  [[ "$(printf '%s\n' "$2" | wc -l)" -gt 20 ]] && details+=$'\n  ...'
-  PENDING+=("$1:"$'\n'"$(printf '%s\n' "$details" | sed 's/^/    /')")
 }
 
 check_uncommitted() {
@@ -177,19 +227,31 @@ if [[ -f "$TARGET_REAL/.git" ]]; then
   check_submodules "$TARGET_REAL"
   guard_pending
 
-  confirm "Remover worktree '$TARGET_REAL'?" || { log "Cancelado."; exit 0; }
+  question="Remover worktree '$TARGET_REAL'?"
+  if $DELETE_BRANCH; then
+    [[ -n "$BRANCH" ]] || die "--delete-branch: a worktree está em HEAD destacado, sem branch para apagar. Nada foi removido."
+    check_branch_deletable "$MAIN_REPO" "$BRANCH"
+    question="Remover worktree '$TARGET_REAL' e apagar a branch local '$BRANCH'?"
+  fi
+  confirm "$question" || { log "Cancelado."; exit 0; }
 
   git -C "$MAIN_REPO" worktree remove --force "$TARGET_REAL"
   git -C "$MAIN_REPO" worktree prune
   remove_sensor_results
-  log "Worktree removida. A branch '${BRANCH:-?}' foi preservada no repositório local."
-  [[ -n "$BRANCH" ]] && log "Para apagá-la (após merge do PR): git -C $MAIN_REPO branch -d $BRANCH"
+  if $DELETE_BRANCH; then
+    log "Worktree removida."
+    delete_branch "$MAIN_REPO" "$BRANCH"
+  else
+    log "Worktree removida. A branch '${BRANCH:-?}' foi preservada no repositório local."
+    [[ -n "$BRANCH" ]] && log "Para apagá-la (após merge do PR): $(basename "$0") $(basename "$MAIN_REPO") $BRANCH --delete-branch"
+  fi
   exit 0
 fi
 
 # --- Clone temporário --------------------------------------------------------
 if [[ -d "$TARGET_REAL/.git" ]]; then
   log "Tipo: clone temporário"
+  $DELETE_BRANCH && log "--delete-branch: num clone, a branch some junto com a pasta."
 
   check_uncommitted "$TARGET_REAL"
   check_clone_only "$TARGET_REAL"
