@@ -102,7 +102,12 @@ remove_sensor_results() {
 confirm() {
   $ASSUME_YES && return 0
   local answer
-  read -r -p "$1 [s/N] " answer
+  # Sem entrada (ex.: `! comando` no Claude Code ou stdin em /dev/null), a pergunta não tem quem a
+  # responda: falha com a saída, em vez de um "Cancelado." que parece decisão do usuário.
+  if ! read -r -p "$1 [s/N] " answer; then
+    printf '\n' >&2
+    die "Sem entrada para confirmar (terminal não interativo). Para remover sem pergunta, repita com --yes."
+  fi
   [[ "$answer" =~ ^[sSyY]$ ]]
 }
 

@@ -111,6 +111,13 @@ test_force_respondendo_nao_mantem() {
   assert_contains "$output" "Cancelado"
 }
 
+test_sem_entrada_para_confirmar_falha_e_indica_yes() {
+  setup_hub; new_worktree b1 wt
+  set +e; output="$("$CLEANUP" "$WS/wt" < /dev/null 2>&1)"; status=$?; set -e
+  assert_eq 1 "$status"; assert_exists "$WS/wt"
+  assert_contains "$output" "--yes"
+}
+
 # --- Guardrails de caminho ---------------------------------------------------
 test_recusa_caminho_fora_de_workspace() {
   setup_hub; mkdir -p "$TEST_TMP/fora/.git"
