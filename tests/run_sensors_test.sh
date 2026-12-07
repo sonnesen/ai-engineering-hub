@@ -246,6 +246,53 @@ test_sem_nenhum_sensor_configurado_nao_e_verde() {
   assert_contains "$output" "| Testes | — | não configurado (sem pytest, Django nem testes unittest) | - |"
 }
 
+test_biome_conta_como_formatacao() {
+  # O `biome check` do lint já formata, mas o plano dizia "sem Prettier configurado" (docs/failure-log.md).
+  setup_hub; put pnpm-lock.yaml ''; put tsconfig.json '{}'; mkdir -p "$APP/node_modules"
+  put package.json '{"scripts": {"lint": "biome check ."}, "devDependencies": {"@biomejs/biome": "^2"}}'
+  put biome.json '{ "formatter": { "indentStyle": "space" } }'
+  plan
+  assert_eq 0 "$status"
+  assert_contains "$output" "Formatação	pnpm exec biome format ."
+}
+
+test_biome_so_na_dependencia_ou_so_em_jsonc() {
+  setup_hub; mkdir -p "$APP/node_modules"
+  put package.json '{"devDependencies": {"@biomejs/biome": "^2"}}'
+  plan
+  assert_contains "$output" "Formatação	npm exec --no -- biome format ."
+  rm "$APP/package.json"; put package.json '{}'
+  put biome.jsonc '{ "$schema": "https://biomejs.dev/schema.json", // comentário
+  "linter": { "enabled": true, }, }'
+  plan
+  assert_contains "$output" "Formatação	npm exec --no -- biome format ."
+}
+
+test_biome_com_formatter_desligado_nao_e_sensor() {
+  # Com o formatter desligado, `biome format .` falha por não processar nenhum arquivo.
+  setup_hub; mkdir -p "$APP/node_modules"
+  put package.json '{"devDependencies": {"@biomejs/biome": "^2"}}'
+  put biome.jsonc '/* config */ { "formatter": { "enabled": false, }, // fim
+}'
+  plan
+  assert_eq 0 "$status"
+  assert_contains "$output" "Formatação	— (não configurado: formatter do Biome desabilitado)"
+}
+
+test_prettier_tem_precedencia_sobre_biome() {
+  setup_hub; mkdir -p "$APP/node_modules"
+  put package.json '{"devDependencies": {"@biomejs/biome": "^2", "prettier": "^3"}}'
+  put .prettierrc '{}'
+  plan
+  assert_contains "$output" "Formatação	npm exec --no -- prettier --check ."
+}
+
+test_sem_formatador_registra_ausencia() {
+  setup_hub; mkdir -p "$APP/node_modules"; put package.json '{}'
+  plan
+  assert_contains "$output" "Formatação	— (não configurado: sem Prettier nem Biome configurado)"
+}
+
 test_javascript_usa_scripts_typecheck_e_format_check() {
   setup_hub; mkdir -p "$APP/node_modules"
   put package.json '{"scripts": {"typecheck": "tsc -b", "format:check": "prettier --check ."}}'

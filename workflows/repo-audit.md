@@ -39,7 +39,7 @@ Complete com os que o script não cobre (arquitetura, dependências vulneráveis
 
 | Sensor                   | Java               | Python          | TypeScript/JS    | Presente? |
 |--------------------------|--------------------|-----------------|------------------|-----------|
-| Formatação               | Spotless           | ruff format     | Prettier         |           |
+| Formatação               | Spotless           | ruff format     | Prettier/Biome   |           |
 | Lint/estilo              | Checkstyle/PMD     | ruff check      | ESLint           |           |
 | Tipos                    | (compilador)       | mypy/pyright    | tsc strict (JS: checkJs, se já usado) | |
 | Arquitetura              | ArchUnit           | import-linter   | dependency-cruiser |         |

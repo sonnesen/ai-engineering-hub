@@ -115,8 +115,20 @@ try: print(json.load(open(sys.argv[1])).get("scripts",{}).get(sys.argv[2],""))
 except Exception: pass' "$DIR/package.json" "$1"
 }
 pkg_has_dep() { grep -qs "\"$1\"[[:space:]]*:" "$DIR/package.json"; }
+biome_formatter_disabled() {  # <biome.json[c] ou vazio>: status 0 se "formatter": {"enabled": false}
+  [[ -n "$1" ]] || return 1
+  # biome.jsonc aceita comentários e vírgula final: remove-os fora de strings antes do json.loads.
+  python3 -c 'import json,re,sys
+src=open(sys.argv[1],encoding="utf-8").read()
+src=re.sub(r"(\"(?:\\.|[^\"\\])*\")|//[^\n]*|/\*[\s\S]*?\*/",lambda m:m.group(1) or "",src)
+src=re.sub(r"(\"(?:\\.|[^\"\\])*\")|,(\s*[]}])",lambda m:m.group(1) or m.group(2),src)
+try: cfg=json.loads(src)
+except ValueError: sys.exit(1)
+fmt=cfg.get("formatter") if isinstance(cfg,dict) else None
+sys.exit(0 if isinstance(fmt,dict) and fmt.get("enabled") is False else 1)' "$1"
+}
 plan_node() {  # <typescript|javascript>
-  local pm exec_cmd test_script
+  local pm exec_cmd test_script biome_config
   if has_file pnpm-lock.yaml; then pm="pnpm"; exec_cmd="pnpm exec"
   elif has_file yarn.lock; then pm="yarn"; exec_cmd="yarn"
   elif has_file bun.lockb bun.lock; then pm="bun"; exec_cmd="bunx"
@@ -155,8 +167,13 @@ plan_node() {  # <typescript|javascript>
     sensor "Formatação" "$pm run format:check"
   elif has_file 'prettier.config.*' '.prettierrc*' || grep -qs '"prettier"[[:space:]]*:[[:space:]]*[{"]' "$DIR/package.json"; then
     sensor "Formatação" "$exec_cmd prettier --check ."
+  elif biome_config="$(find_up biome.json || find_up biome.jsonc)" || pkg_has_dep @biomejs/biome; then
+    # Sem --write, `biome format` só verifica (saída 1 se houver arquivo a formatar). Com o formatter
+    # desligado ele falha por não processar nada: aí não há sensor de formatação.
+    if biome_formatter_disabled "$biome_config"; then skip "Formatação" "formatter do Biome desabilitado"
+    else sensor "Formatação" "$exec_cmd biome format ."; fi
   else
-    skip "Formatação" "sem Prettier configurado"
+    skip "Formatação" "sem Prettier nem Biome configurado"
   fi
   test_script="$(pkg_script test)"
   if [[ -n "$test_script" && "$test_script" != *"no test specified"* ]]; then sensor "Testes" "$pm test"
