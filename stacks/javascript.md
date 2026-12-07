@@ -47,7 +47,7 @@ dados externos usados sem validação · mistura de `require` e `import` no mesm
 | # | Sensor      | Comando (ajuste ao gerenciador)                         |
 |---|-------------|---------------------------------------------------------|
 | 1 | Lint        | `npx eslint .` (ou `npm run lint`)                      |
-| 2 | Formatação  | `npx prettier --check .` (se Prettier configurado)      |
+| 2 | Formatação  | `npx prettier --check .`; com Biome, `npx biome format .` |
 | 3 | Tipos       | `npm run typecheck`, se existir; senão `npx tsc --noEmit -p jsconfig.json` **só** se o projeto já usa `checkJs` |
 | 4 | Testes      | `npx vitest run`, `npx jest`, `node --test` (ou `npm test`) |
 | 5 | Build       | `npm run build` (se existir)                            |
@@ -57,6 +57,6 @@ dados externos usados sem validação · mistura de `require` e `import` no mesm
 - Sem ESLint e sem testes, o mínimo é `npm test` (se existir) e `npm run build` (se existir); registre a
   ausência dos demais sensores como recomendação.
 - Use `npx vitest run` (não o modo watch).
-- Falha de formatação → `prettier --write` em commit separado (`style:`).
+- Falha de formatação → `prettier --write` (ou `biome format --write`) em commit separado (`style:`).
 - Sensor ausente: não introduza configuração nova no mesmo PR sem pedido; registre como recomendação.
 - Proibido `eslint-disable` sem justificativa em comentário e no PR.

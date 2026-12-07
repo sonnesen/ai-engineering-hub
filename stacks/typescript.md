@@ -44,13 +44,13 @@ nos pacotes (ex.: `server/tsconfig.json`). `package.json` sem TypeScript → `st
 |---|-------------|---------------------------------------------------------|
 | 1 | Tipos       | `npx tsc --noEmit` (ou `npm run typecheck`)             |
 | 2 | Lint        | `npx eslint .` (ou `npm run lint`)                      |
-| 3 | Formatação  | `npx prettier --check .` (se Prettier configurado)      |
+| 3 | Formatação  | `npx prettier --check .`; com Biome, `npx biome format .` |
 | 4 | Testes      | `npx vitest run` ou `npx jest` (ou `npm test`)          |
 | 5 | Build       | `npm run build` (se existir)                            |
 
 - O `scripts/run-sensors.sh` executa esta tabela (só os sensores configurados) e gera a evidência para o PR.
   Se você mudar a tabela, atualize o plano no script.
 - Use `npx vitest run` (não o modo watch).
-- Falha de formatação → `prettier --write` em commit separado (`style:`).
+- Falha de formatação → `prettier --write` (ou `biome format --write`) em commit separado (`style:`).
 - Sensor ausente: não introduza configuração nova no mesmo PR sem pedido; registre como recomendação.
 - Proibido `eslint-disable`/`@ts-expect-error` sem justificativa em comentário e no PR.

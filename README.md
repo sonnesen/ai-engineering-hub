@@ -391,7 +391,7 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
 |---|---|
 | Java | Spotless, Checkstyle (se no build) → `clean verify` / `check` (mínimo) → JaCoCo (se no build). Wrapper (`./mvnw`, `./gradlew`) quando houver. |
 | Python | `ruff check`, `ruff format --check` (ou `black --check`), `mypy`, `pytest` (com `--cov` se houver `pytest-cov`); sem pytest, `manage.py test` (Django) ou `python -m unittest discover` (com `coverage run` + `coverage report` se houver `coverage`); via `uv run`/`poetry run`/`pipenv run` se houver lockfile |
-| TypeScript/JavaScript | tipos (`typecheck` ou `tsc --noEmit`; em JS só com `checkJs` ou script `typecheck`), lint, Prettier (`format:check` ou `prettier --check`), testes (`test`, `vitest run`, `jest`), `build`; pelo gerenciador do lockfile (npm, pnpm, yarn, bun) |
+| TypeScript/JavaScript | tipos (`typecheck` ou `tsc --noEmit`; em JS só com `checkJs` ou script `typecheck`), lint, formatação (`format:check`, `prettier --check` ou `biome format`), testes (`test`, `vitest run`, `jest`), `build`; pelo gerenciador do lockfile (npm, pnpm, yarn, bun) |
 
 ```
 | Sensor | Comando | Baseline | Resultado |
