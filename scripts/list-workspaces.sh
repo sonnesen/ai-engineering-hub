@@ -9,8 +9,8 @@
 #   - estado do PR da branch (via gh; "-" com --no-pr ou sem gh autenticado);
 #   - última execução do run-sensors.sh (workspace/.sensors/<workspace>), com as
 #     regressões em relação à baseline e o limite de 3 tentativas atingido, se houver.
-# No fim, sugere o cleanup dos workspaces com PR mergeado/fechado e sem pendências e resume o
-# registro de auditoria do hook (workspace/.logs/guardrails.jsonl): negadas e confirmações pedidas.
+# No fim, sugere o cleanup dos workspaces com PR mergeado/fechado e sem pendências (mergeado em
+# worktree: com --delete-branch) e resume o registro de auditoria do hook (workspace/.logs/guardrails.jsonl): negadas e confirmações pedidas.
 #
 # Uso:
 #   scripts/list-workspaces.sh [--no-pr]
@@ -113,8 +113,11 @@ for dir in "$WORKSPACE_DIR"/*/; do
   pending="$(pending_of "$dir" "$mode")"
   pr="$(pr_of "$dir" "$branch")"
   rows+=("$name"$'\t'"$mode"$'\t'"${branch:-(destacado)}"$'\t'"$pending"$'\t'"$pr"$'\t'"$(sensors_of "$name")")
-  if [[ "$pending" == "nenhuma" && ( "$pr" == *mergeado || "$pr" == *fechado ) ]]; then
-    removable+=("$name")
+  # PR mergeado numa worktree: a branch local também sai (o cleanup confere que os commits estão no remoto).
+  if [[ "$pending" == "nenhuma" && "$pr" == *mergeado && "$mode" == "worktree" ]]; then
+    removable+=("$name --yes --delete-branch")
+  elif [[ "$pending" == "nenhuma" && ( "$pr" == *mergeado || "$pr" == *fechado ) ]]; then
+    removable+=("$name --yes")
   fi
 done
 
@@ -133,7 +136,7 @@ if [[ ${#removable[@]} -gt 0 ]]; then
   echo
   echo "PR mergeado/fechado e sem pendências; podem ser removidos:"
   for name in "${removable[@]}"; do
-    echo "  scripts/cleanup-workspace.sh workspace/$name --yes"
+    echo "  scripts/cleanup-workspace.sh workspace/$name"
   done
 fi
 guardrails_summary

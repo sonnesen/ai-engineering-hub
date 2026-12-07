@@ -42,7 +42,15 @@ test_worktree_limpa_com_pr_mergeado_e_removivel() {
   assert_contains "$(row app-feat-a)" "feat/a"
   assert_contains "$(row app-feat-a)" "nenhuma"
   assert_contains "$(row app-feat-a)" "#12 mergeado"
-  assert_contains "$output" "scripts/cleanup-workspace.sh workspace/app-feat-a --yes"
+  assert_contains "$output" "scripts/cleanup-workspace.sh workspace/app-feat-a --yes --delete-branch"
+}
+
+test_pr_fechado_sem_merge_preserva_a_branch_na_sugestao() {
+  setup_hub; new_worktree feat/f app-feat-f
+  printf 'feat/f #14 CLOSED\n' > "$TEST_TMP/prs"
+  list
+  assert_contains "$output" "scripts/cleanup-workspace.sh workspace/app-feat-f --yes"
+  [[ "$output" != *"app-feat-f --yes --delete-branch"* ]] || fail "PR fechado sem merge não deveria apagar a branch"
 }
 
 test_pendencias_impedem_sugestao_de_remocao() {

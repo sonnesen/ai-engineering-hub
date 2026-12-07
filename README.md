@@ -290,6 +290,10 @@ scripts/prepare-workspace.sh bookstore refactor/order-service
 scripts/cleanup-workspace.sh bookstore refactor/order-service
 scripts/cleanup-workspace.sh workspace/bookstore-refactor-order-service --yes
 
+# Remove o workspace e apaga a branch local, se todos os commits dela estão no remoto (auditoria, PR mergeado);
+# com <repo> <branch>, funciona também depois que o workspace já foi removido
+scripts/cleanup-workspace.sh bookstore refactor/order-service --delete-branch
+
 # Descarta de propósito trabalho pendente (alterações, commits não enviados, stash)
 scripts/cleanup-workspace.sh bookstore refactor/order-service --force
 
@@ -326,9 +330,13 @@ clone, então o `prepare-workspace.sh` mexe nele, mas **não** nos seus arquivos
 
 Consequências práticas: enquanto o workspace existir, a branch de trabalho não pode ser usada em outra
 worktree nem receber `git switch` na sua pasta; e, depois do cleanup, a branch continua no repositório
-local (apague com `git branch -d <branch>` quando o PR for mergeado). No modo *clone* nada fora de
+local (apague com `scripts/cleanup-workspace.sh <repo> <branch> --delete-branch` quando o PR for mergeado:
+o hook não deixa o agente rodar `git branch -d` no repositório local). No modo *clone* nada fora de
 `workspace/` é alterado.
-- O cleanup de *worktree* preserva a branch no repositório local (pode haver PR aberto).
+- O cleanup de *worktree* preserva a branch no repositório local (pode haver PR aberto). Com `--delete-branch`
+  ele a apaga, só se todos os commits dela estiverem em algum remoto (depois de `git fetch --prune`) e ela não for
+  protegida (`main`, `master`, branch padrão do remoto); senão recusa e não remove nada. PR mergeado com squash
+  cai na recusa (os commits originais não estão no remoto): confira no GitHub e apague à mão.
 - O cleanup **recusa** a remoção quando há trabalho que seria perdido, mesmo com `--yes`:
   - worktree: alterações não commitadas, inclusive arquivos novos;
   - clone: alterações não commitadas, commits que não estão em nenhum remoto e entradas de stash;
@@ -452,7 +460,8 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
 Somente leitura. Lista cada `workspace/<repo>-<branch>` com modo (worktree/clone), branch, pendências que o
 cleanup recusaria perder (alterações, commits fora de qualquer remoto e, em clone, stash), estado do PR da branch
 (via `gh`; `--no-pr` pula) e a última execução do `run-sensors.sh`. No fim, sugere
-`scripts/cleanup-workspace.sh workspace/<x> --yes` para os workspaces com PR mergeado ou fechado e sem pendências.
+`scripts/cleanup-workspace.sh workspace/<x> --yes` para os workspaces com PR mergeado ou fechado e sem pendências
+(PR mergeado em worktree: com `--delete-branch`, que apaga também a branch local).
 Se houver registro de auditoria do hook, termina com as contagens (ex.: `Guardrails desde 2026-12-01: 1 negada,
 2 confirmações pedidas`).
 
