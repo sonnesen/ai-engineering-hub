@@ -23,15 +23,51 @@ fi
 # Subpastas ignoradas por detect_modules (dependências, saídas de build, IDE, CI).
 DETECT_SKIP_DIRS=" node_modules target build dist out vendor bin obj docs "
 
-# Procura um termo nos arquivos de build Java (todos os módulos + version catalog do Gradle).
+# Imprime um arquivo de build sem os comentários, para que um framework só citado em comentário
+# não conte (ex.: pom.xml de uma SPI do Keycloak que explica um bug do Quarkus). pom.xml: <!-- -->;
+# Gradle: /* */ e // (só no início da linha ou após espaço, para não cortar "https://" nem
+# padrões como '**/*.java'); .toml e .properties: linhas iniciadas por #.
+strip_build_comments() {
+  local file="$1" mode="c"
+  case "$file" in
+    *.xml) mode="xml" ;;
+    *.toml|*.properties) mode="hash" ;;
+  esac
+  awk -v mode="$mode" '
+    mode == "hash" { if ($0 !~ /^[[:space:]]*#/) print; next }
+    {
+      line = $0; out = ""
+      while (1) {
+        if (incomment) {
+          i = index(line, mode == "xml" ? "-->" : "*/")
+          if (!i) { line = ""; break }
+          line = substr(line, i + (mode == "xml" ? 3 : 2)); incomment = 0
+        }
+        if (mode == "xml") { i = index(line, "<!--"); skip = 4 }
+        else if (match(line, /(^|[[:space:]])\/\*/)) { i = RSTART + RLENGTH - 2; skip = 2 }
+        else i = 0
+        if (!i) { out = out line; break }
+        out = out substr(line, 1, i - 1); line = substr(line, i + skip); incomment = 1
+      }
+      if (mode == "c") sub(/(^|[[:space:]])\/\/.*/, "", out)
+      print out
+    }' "$file"
+}
+
+# Procura um termo nos arquivos de build Java (todos os módulos + version catalog do Gradle),
+# fora de comentários.
 java_build_contains() {
-  local dir="$1" term="$2"
-  grep -rqs \
+  local dir="$1" term="$2" file
+  while IFS= read -r -d '' file; do
+    # grep sem -q: lê toda a saída, sem SIGPIPE no awk (falso negativo com pipefail).
+    strip_build_comments "$file" | grep -e "$term" >/dev/null && return 0
+  done < <(grep -rlsZ \
     --include=pom.xml --include='build.gradle' --include='build.gradle.kts' \
     --include='settings.gradle*' --include='libs.versions.toml' --include='gradle.properties' \
     --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=target \
     --exclude-dir=build --exclude-dir=.gradle --exclude-dir=.mvn \
-    -e "$term" "$dir"
+    -e "$term" "$dir")
+  return 1
 }
 
 # Arquivo de build Java na raiz (inclui settings.gradle de multi-módulo Gradle sem build.gradle na raiz).

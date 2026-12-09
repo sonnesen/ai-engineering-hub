@@ -55,6 +55,36 @@ test_framework_no_version_catalog() {
   assert_eq "java-core java-spring" "$(detect)"
 }
 
+# Visto no keycloak-user-storage (core-trade-app): SPI Java pura cujo pom.xml cita "quarkus" só em
+# comentários era detectada como java-quarkus.
+test_framework_so_em_comentario_xml_nao_conta() {
+  put pom.xml '<project>
+  <!--
+    roda dentro do Keycloak (Quarkus): bug quarkusio/quarkus#45650
+  -->
+  <artifactId>keycloak-core</artifactId> <!-- não é micronaut -->
+</project>'
+  assert_eq "java-core" "$(detect)"
+}
+
+test_framework_so_em_comentario_gradle_toml_ou_properties_nao_conta() {
+  put build.gradle.kts '// migrar para quarkus?
+/* avaliado micronaut
+   e spring-boot */
+dependencies { implementation("org.apache.commons:commons-lang3:3.17.0") }'
+  put gradle/libs.versions.toml '# quarkus = "3.15.1"'
+  put gradle.properties '  # micronautVersion=4.6.0'
+  assert_eq "java-core" "$(detect)"
+}
+
+test_framework_fora_do_comentario_continua_detectado() {
+  put pom.xml '<!-- comentário --><groupId>io.quarkus</groupId>'
+  put api/build.gradle "sourceSets { main { java { exclude '**/*.tmp' } } }
+dependencies { implementation 'org.springframework.boot:spring-boot-starter-web' } // web
+repositories { maven { url 'https://maven.micronaut.io' } }"
+  assert_eq "java-core java-spring java-quarkus java-micronaut" "$(detect)"
+}
+
 test_ignora_pastas_de_build() {
   put pom.xml '<artifactId>commons-lang3</artifactId>'
   put target/classes/pom.xml '<groupId>io.micronaut</groupId>'
