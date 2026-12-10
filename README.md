@@ -521,3 +521,7 @@ Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo ap
   `workflows/` ou `docs/`.
 - Mudanças no próprio Hub seguem o `AGENTS.md` §6 e `docs/hub-maintenance.md`: direto na pasta do Hub, sempre em
   branch e com PR.
+
+## Licença
+
+[MIT](LICENSE).
