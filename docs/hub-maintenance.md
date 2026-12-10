@@ -27,6 +27,17 @@ repositório alvo.
 - Não crie regra ou hook sem uma falha que o justifique. Ideias sem falha vão para "Defesas aguardando falha".
 - Ao adotar um modelo novo, siga o roteiro de obsolescência do mesmo arquivo.
 
+## Publicação
+
+O Hub é um repositório público, e os PRs e o histórico também são públicos. Em documentos, exemplos, falhas
+registradas, commits e corpos de PR:
+
+- não cite repositórios privados do usuário nem detalhes deles (arquivos, achados de auditoria, estrutura).
+  Use um repositório público ou uma descrição neutra (ex.: "um monorepo privado");
+- não use caminhos ou dados pessoais da máquina (ex.: `/home/<usuário real>`). Use `~/projects` ou
+  `/home/usuario`;
+- na dúvida sobre a visibilidade de um repositório, confira com `gh repo view <dono>/<repo> --json visibility`.
+
 ## Coerência
 
 - Mantenha `AGENTS.md`, `README.md`, `stacks/`, `workflows/`, `docs/` e `scripts/` coerentes entre si.
