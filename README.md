@@ -368,7 +368,7 @@ Abra o agente (ex.: `claude`) **na raiz deste Hub** e peça:
 > `workflows/bugfix.md`, branch `fix/desconto-multiplos-cupons`. Escreva o teste que reproduz o bug antes da correção.
 
 **Cobertura de testes**
-> No repositório `lottery-app`, cubra com testes o `web/src/export.ts` (achado 5 da auditoria) seguindo
+> No repositório `bookstore`, cubra com testes o `CouponParser` (achado da auditoria) seguindo
 > `workflows/test-coverage.md`, branch `test/cobre-export`. Não altere código de produção.
 
 **Feature nova**
