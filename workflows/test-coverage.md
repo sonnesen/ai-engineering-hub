@@ -8,7 +8,7 @@ observado → `workflows/bugfix.md`; rede de segurança para refatorar → `work
 
 - [ ] Workspace: `scripts/prepare-workspace.sh <repo> test/<descricao-curta>`.
 - [ ] Guia da stack lido (`stacks/<stack>.md`): framework de testes, local dos testes e mocks seguem o projeto.
-- [ ] Alvos combinados: quais módulos/arquivos (ex.: "achado 5 da auditoria: `web/src/export.ts`").
+- [ ] Alvos combinados: quais módulos/arquivos (ex.: "achado 3 da auditoria: `src/coupon_parser.py`").
 
 ## Passo 1 — Baseline e medição
 
