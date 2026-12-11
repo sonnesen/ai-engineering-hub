@@ -747,3 +747,66 @@ test_versao_nao_numerica_nao_e_comparada() {
   assert_eq 0 "$status"
   assert_contains "$output" "Node: v26.13.1 (.nvmrc: lts/*, não comparado)"
 }
+
+# --- Baseline com o workspace já alterado (AGENTS.md §3, passo 1) ---------------
+# Repositório git em workspace/app, com origin/HEAD no primeiro commit (o ponto de partida).
+git_app() {
+  git -C "$APP" init -q
+  git -C "$APP" add -A && git -C "$APP" commit -q -m inicio
+  git -C "$APP" update-ref refs/remotes/origin/HEAD HEAD
+}
+
+test_primeira_execucao_com_commit_avisa_que_nao_serve_de_baseline() {
+  maven_project; git_app
+  put src/A.java 'class A {}'; git -C "$APP" add -A; git -C "$APP" commit -q -m mudanca
+  sensors "$APP"
+  assert_eq 0 "$status"
+  assert_contains "$output" "**Atenção: esta execução não serve de baseline.**"
+  assert_contains "$output" "1 commit(s) e 0 arquivo(s) não commitado(s)"
+  assert_contains "$(cat "$(last_run)/resumo.md")" "não serve de baseline"
+  assert_contains "$(cat "$(last_run)/alterado.txt")" "1 commit(s)"
+}
+
+test_primeira_execucao_com_arquivo_nao_commitado_avisa() {
+  maven_project; git_app
+  put src/Novo.java 'class Novo {}'
+  sensors "$APP"
+  assert_contains "$output" "0 commit(s) e 1 arquivo(s) não commitado(s)"
+}
+
+test_primeira_execucao_sem_mudancas_nao_avisa() {
+  maven_project; git_app
+  sensors "$APP"
+  assert_eq 0 "$status"
+  [[ "$output" != *"não serve de baseline"* ]] || fail "não deveria avisar: $output"
+  assert_not_exists "$(last_run)/alterado.txt"
+}
+
+test_execucoes_seguintes_com_mudancas_nao_avisam() {
+  maven_project; git_app
+  sensors "$APP"; sleep 1
+  put src/Novo.java 'class Novo {}'
+  sensors "$APP"
+  [[ "$output" != *"não serve de baseline"* ]] || fail "não deveria avisar: $output"
+}
+
+test_mudanca_em_outro_modulo_nao_conta() {
+  setup_hub
+  put api/pom.xml '<project/>'; put web/pom.xml '<project/>'
+  fake_tool mvn 'echo "[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0"'
+  git_app
+  put web/src/W.java 'class W {}'
+  sensors "$APP/api"
+  assert_eq 0 "$status"
+  [[ "$output" != *"não serve de baseline"* ]] || fail "não deveria avisar: $output"
+}
+
+test_usar_execucao_alterada_como_baseline_repete_o_aviso() {
+  maven_project; git_app
+  put src/Novo.java 'class Novo {}'
+  sensors "$APP"
+  local baseline; baseline="$(last_run)"; sleep 1
+  sensors "$APP" --baseline "$baseline"
+  assert_eq 0 "$status"
+  assert_contains "$output" "a baseline informada foi tirada com o workspace já alterado (0 commit(s) e 1 arquivo(s)"
+}

@@ -428,6 +428,10 @@ registrar a ausência (os guias proíbem adicioná-los no mesmo PR sem pedido).
   caiu (mais de 0,05 ponto) ou um sensor da baseline deixou de rodar (saiu do build ou do plano). Regressão não é
   proibida (ex.: testes mortos removidos), mas precisa de justificativa no PR. As regressões ficam também em
   `regressoes.tsv`, e o `list-workspaces.sh` as mostra na coluna SENSORES (ex.: `verde 2/2, 1 regressão`).
+- A baseline é a primeira execução do workspace/módulo e vem antes de qualquer mudança (AGENTS §3, passo 1).
+  Se essa primeira execução já encontra commits além de `origin/HEAD` ou arquivos não commitados na pasta, o
+  resumo avisa que ela **não serve de baseline** e grava `alterado.txt`; usá-la depois como `--baseline` repete o
+  aviso. A saída não muda: o aviso vai para o PR. Mudanças em outros módulos do monorepo não contam.
 - O `resultados.tsv` guarda, além do texto, as métricas (`passando=N falhando=N pulados=N cobertura=N.N`) usadas na
   comparação; baselines antigas, sem essa coluna, são comparadas pelas contagens do texto.
 - Logs e resultados ficam em `workspace/.sensors/<workspace>/<módulo>/<data-hora>/`, fora do repositório alvo;
