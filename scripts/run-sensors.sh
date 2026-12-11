@@ -37,6 +37,7 @@
 #   resultados.tsv: sensor, comando, resultado, tempo e métricas
 #   ("passando=N falhando=N pulados=N cobertura=N.N", só as encontradas).
 #   regressoes.tsv (só com --baseline e regressão): sensor e motivos; o list-workspaces.sh o lê.
+#   alterado.txt (só se a primeira execução achou a pasta já alterada): as mudanças encontradas.
 #
 # Testes: contagem pelo log (Maven, pytest, jest, vitest, node --test); no Gradle, pelos
 # relatórios JUnit XML de build/test-results.
@@ -46,6 +47,11 @@
 #
 # Sensor que não fica verde: um trecho do log (linhas com erro e as últimas, com o número da linha)
 # vai para o stderr logo após o resultado, para o agente ver a falha sem abrir o .log; a tabela não muda.
+#
+# Baseline (AGENTS.md §3, passo 1): a primeira execução de um workspace/módulo deve vir antes de
+# qualquer mudança. Se ela já encontra commits (além de origin/HEAD) ou arquivos alterados na pasta,
+# o resumo avisa que ela não serve de baseline e a pasta ganha alterado.txt; usar essa execução
+# como --baseline repete o aviso. A saída não muda: o aviso é para o agente e para o PR.
 #
 # Limite de 3 tentativas (AGENTS.md §4): um sensor que não fica verde em 3 execuções seguidas
 # do mesmo workspace/módulo é marcado na tabela e em limite.tsv; o hook passa a pedir
@@ -201,8 +207,32 @@ fi
 ran_any=false
 for c in "${P_CMD[@]}"; do [[ -n "$c" ]] && ran_any=true; done
 
-OUT_DIR="$WORKSPACE_DIR/.sensors/$WS_NAME/${MODULE:-_raiz}/$(date +%Y%m%d-%H%M%S)"
+RUNS_DIR="$WORKSPACE_DIR/.sensors/$WS_NAME/${MODULE:-_raiz}"
+
+# --- Baseline com o workspace já alterado (AGENTS.md §3, passo 1) -------------
+# Medido antes de rodar os sensores, para que saídas do build não contem como mudança.
+BASELINE_NOTE="" CHANGED=""
+if [[ -n "$BASELINE_TSV" ]]; then
+  if [[ -f "$(dirname "$BASELINE_TSV")/alterado.txt" ]]; then
+    BASELINE_NOTE="**Atenção:** a baseline informada foi tirada com o workspace já alterado"
+    BASELINE_NOTE+=" ($(cat "$(dirname "$BASELINE_TSV")/alterado.txt")): a comparação não mostra o efeito"
+    BASELINE_NOTE+=" de todas as mudanças. Registre isso no PR."
+  fi
+elif ! compgen -G "$RUNS_DIR/*/resultados.tsv" >/dev/null; then
+  read -r ch_commits ch_files <<< "$(workspace_changes "$DIR")"
+  if (( ch_commits + ch_files > 0 )); then
+    CHANGED="$ch_commits commit(s) e $ch_files arquivo(s) não commitado(s) em relação a origin/HEAD"
+    BASELINE_NOTE="**Atenção: esta execução não serve de baseline.** É a primeira deste workspace/módulo,"
+    BASELINE_NOTE+=" mas a pasta já tinha mudanças ($CHANGED). A baseline vem antes de qualquer mudança"
+    BASELINE_NOTE+=" (AGENTS.md §3, passo 1). Para ter uma, rode os sensores num workspace novo criado da"
+    BASELINE_NOTE+=" branch padrão e use essa execução com --baseline; registre no PR."
+    warn "Primeira execução aqui, mas a pasta já tinha mudanças ($CHANGED): não serve de baseline."
+  fi
+fi
+
+OUT_DIR="$RUNS_DIR/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT_DIR"
+[[ -z "$CHANGED" ]] || printf '%s\n' "$CHANGED" > "$OUT_DIR/alterado.txt"
 TSV="$OUT_DIR/resultados.tsv"
 : > "$TSV"
 any_red=false
@@ -321,6 +351,10 @@ regression_mark() { [[ -n "${REGRESSION[$1]:-}" ]] && printf ' ⚠️ **regress�
   if [[ -n "$RUNTIME_NOTE" ]]; then
     echo
     echo "$RUNTIME_NOTE"
+  fi
+  if [[ -n "$BASELINE_NOTE" ]]; then
+    echo
+    echo "$BASELINE_NOTE"
   fi
   if [[ ${#REGRESSION[@]} -gt 0 ]]; then
     echo

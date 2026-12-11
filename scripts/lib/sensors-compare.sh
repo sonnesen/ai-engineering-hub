@@ -6,6 +6,20 @@
 # Testes em tests/run_sensors_test.sh.
 # =============================================================================
 
+# --- Baseline com o workspace já alterado (AGENTS.md §3, passo 1) --------------
+# Mudanças da pasta em relação ao ponto de partida do workspace: "<commits> <arquivos>".
+# Commits: os de HEAD que não estão em origin/HEAD e tocam a pasta (0 sem origin/HEAD).
+# Arquivos: alterados, novos ou removidos e ainda não commitados na pasta. Fora do git: "0 0".
+workspace_changes() {  # <pasta>
+  local commits=0 files=0
+  git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "0 0"; return; }
+  if git -C "$1" rev-parse --verify -q origin/HEAD >/dev/null; then
+    commits="$(git -C "$1" rev-list --count origin/HEAD..HEAD -- . 2>/dev/null)" || commits=0
+  fi
+  files="$(git -C "$1" status --porcelain --untracked-files=all -- . 2>/dev/null | wc -l)"
+  echo "${commits:-0} ${files// /}"
+}
+
 # --- Limite de 3 tentativas (AGENTS.md §4) ------------------------------------
 # Execuções seguidas, da mais nova para a mais antiga, em que o sensor rodou e não ficou verde.
 # "não executado" (ex.: dependências não instaladas) não é tentativa: nem conta nem zera a sequência.
