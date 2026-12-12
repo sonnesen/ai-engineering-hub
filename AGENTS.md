@@ -16,6 +16,8 @@ quando necessários** (contexto progressivo). Mapa do Hub, scripts e decisões d
 - Ao terminar (PR aberto ou tarefa abortada): `scripts/cleanup-workspace.sh <repo> <branch>`
   (`scripts/list-workspaces.sh` mostra os abertos). Se recusar por trabalho pendente, reporte o que ficou;
   **nunca** use `--force` sem confirmação do usuário.
+- Se a tarefa parar no meio, deixe um handoff em `workspace/.handoffs/<repo>-<branch>.md` (`templates/handoff.md`);
+  ao retomar um workspace aberto, leia-o primeiro, se existir.
 
 ## 2. Stack e workflow (carregue só o necessário)
 
