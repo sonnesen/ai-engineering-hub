@@ -66,7 +66,9 @@ ai-engineering-hub/
 │       ├── sensors-plan.sh   # run-sensors.sh: plano de sensores por stack
 │       ├── sensors-metrics.sh # run-sensors.sh: contagem de testes e cobertura
 │       └── sensors-compare.sh # run-sensors.sh: regressões e limite de tentativas
-├── templates/pr-body.md      # modelo de corpo de PR para os repositórios alvo
+├── templates/
+│   ├── pr-body.md            # modelo de corpo de PR para os repositórios alvo
+│   └── handoff.md            # modelo para passar adiante uma tarefa interrompida
 ├── docs/
 │   ├── hub-maintenance.md    # como evoluir o próprio Hub (AGENTS.md §6, carregado sob demanda)
 │   └── failure-log.md        # falha observada -> defesa -> teste; roteiro de obsolescência
@@ -381,6 +383,11 @@ Abra o agente (ex.: `claude`) **na raiz deste Hub** e peça:
 
 **Revisão dos workspaces**
 > Liste os workspaces abertos e remova os que já tiveram o PR mergeado.
+
+**Interromper e retomar uma tarefa**
+> Vou parar por aqui. Escreva o handoff desta tarefa seguindo `templates/handoff.md`.
+
+> Retome a tarefa do workspace `bookstore-refactor-order-service` a partir do handoff.
 
 **Priorização**
 > Gere o inventário dos meus repositórios e sugira os três primeiros para auditoria.
