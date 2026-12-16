@@ -225,9 +225,36 @@ def git_is_read_only(sub, args):
     return False
 
 
+def github_slug(directory, remote):
+    """<dono>/<repo> do remoto no GitHub, ou "<dono>/<repo>" quando não dá para saber."""
+    try:
+        out = subprocess.run(["git", "-C", directory, "remote", "get-url", remote],
+                             capture_output=True, text=True, timeout=5)
+        url = out.stdout.strip() if out.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        url = ""
+    match = re.search(r"github\.com[:/]+([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", url)
+    return f"{match.group(1)}/{match.group(2)}" if match else "<dono>/<repo>"
+
+
+def remote_delete_hint(args, directory):
+    """Para 'git push --delete' (ou ':<branch>') num repositório local: o caminho que o Hub permite."""
+    positional = [a for a in args if not a.startswith("-")]
+    deleting = any(a in ("--delete", "-d") for a in args)
+    branches = [r.removeprefix(":").removeprefix("refs/heads/") for r in positional[1:]
+                if deleting or r.startswith(":")]
+    if not branches:
+        return ""
+    slug = github_slug(directory, positional[0] if positional else "origin")
+    commands = "; ".join(f"gh api -X DELETE repos/{slug}/git/refs/heads/{b}" for b in branches)
+    return (f" Para apagar a branch remota, rode da pasta do Hub (fora dos repositórios locais) "
+            f"'{commands}': o hook pede a confirmação do usuário (AGENTS.md §4).")
+
+
 def check_local_repo_git(sub, args, directory):
     if is_local_repo(directory) and not git_is_read_only(sub, args):
+        hint = remote_delete_hint(args, directory) if sub == "push" else ""
         decide("deny",
                f"AGENTS.md §1: 'git {sub}' alteraria o repositório local {os.path.realpath(directory)}. "
                f"Trabalhe numa worktree em workspace/ (scripts/prepare-workspace.sh <repo> <branch>); "
-               f"nos repositórios locais só comandos de leitura (status, log, diff...) são permitidos.")
+               f"nos repositórios locais só comandos de leitura (status, log, diff...) são permitidos.{hint}")

@@ -380,6 +380,33 @@ class GuardrailsTest(unittest.TestCase):
     def test_git_de_escrita_com_cwd_no_repo_local_e_negado(self):
         self.assertEqual(self.bash("git restore .", cwd=self.projects / "outro-repo"), "deny")
 
+    def test_push_delete_em_repo_local_e_negado_e_aponta_o_gh_api(self):
+        local = self.projects / "outro-repo"
+        subprocess.run(["git", "-C", str(local), "remote", "add", "origin", "https://github.com/dono/repo.git"],
+                       check=True, env={**os.environ, **GIT_ENV})
+        subprocess.run(["git", "-C", str(local), "remote", "add", "up", "git@github.com:outro/proj"],
+                       check=True, env={**os.environ, **GIT_ENV})
+        casos = [
+            (f"git -C {local} push origin --delete feat/x 2>&1 | tail -2",
+             "gh api -X DELETE repos/dono/repo/git/refs/heads/feat/x"),
+            (f"cd {local} && git push up :refs/heads/fix/y", "gh api -X DELETE repos/outro/proj/git/refs/heads/fix/y"),
+        ]
+        for command, esperado in casos:
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "deny")
+                self.assertIn(esperado, self.bash_reason(command))
+                self.assertIn("confirmação", self.bash_reason(command))
+
+    def test_push_delete_em_repo_local_sem_remoto_github_usa_marcadores(self):
+        local = self.projects / "outro-repo"
+        reason = self.bash_reason(f"git -C {local} push origin -d feat/x")
+        self.assertIn("gh api -X DELETE repos/<dono>/<repo>/git/refs/heads/feat/x", reason)
+
+    def test_push_comum_em_repo_local_nao_sugere_gh_api(self):
+        local = self.projects / "outro-repo"
+        self.assertEqual(self.bash(f"git -C {local} push origin feat/x"), "deny")
+        self.assertNotIn("gh api", self.bash_reason(f"git -C {local} push origin feat/x"))
+
     def test_git_de_leitura_em_repo_local_segue(self):
         local = self.projects / "outro-repo"
         for command in (f"git -C {local} status -sb", f"git -C {local} log --oneline -5",
