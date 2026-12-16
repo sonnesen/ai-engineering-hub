@@ -11,6 +11,9 @@ repositório alvo.
 - A entrega é por commit semântico e PR, como na §3 do `AGENTS.md`. O merge só acontece com confirmação do
   usuário (§4).
 - A exceção vale só para a pasta do Hub: os demais repositórios de `$LOCAL_REPOS_DIR` continuam intocáveis.
+- Edite o hook (`.claude/hooks/`) e os settings (`.claude/settings*.json`) só com Write/Edit, que passam pela
+  confirmação do usuário. Script (Python, Node...) rodado pelo Bash para editá-los contorna essa confirmação;
+  o hook pede confirmação quando o código inline cita esses caminhos, mas não pega todos os casos.
 
 ## Validação
 

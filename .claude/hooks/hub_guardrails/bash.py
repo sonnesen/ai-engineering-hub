@@ -2,7 +2,7 @@
 import os
 
 from .core import current_branch, decide, protected_branches
-from .shell import check_bash_writes, split_segments_with_separators, strip_heredoc_bodies
+from .shell import check_bash_writes, check_inline_guardrail_edit, split_segments_with_separators, strip_heredoc_bodies
 from .git import GIT_LOCATION_VARS, check_git_push, check_local_repo_git, parse_git, track_branch_switch
 from .commit_secrets import check_commit_secrets
 from .commands import MAVEN_SKIP_TESTS, ask_skip_tests, check_attempt_limit, check_cleanup_force, check_gh, check_package_add, gradle_skipped_task, skipped_by_test_runner
@@ -12,6 +12,7 @@ def check_bash(tool_input, cwd):
     command = tool_input.get("command") or ""
     directory = cwd
     git_env = {}  # GIT_DIR/GIT_WORK_TREE exportados antes, na mesma linha de comando
+    check_inline_guardrail_edit(command)  # o texto todo, com o corpo dos heredocs
     for tokens, separator in split_segments_with_separators(command):
         if tokens[0] == "cd" and len(tokens) > 1:  # cd repo && git push ...
             directory = os.path.join(directory, os.path.expanduser(tokens[1]))
