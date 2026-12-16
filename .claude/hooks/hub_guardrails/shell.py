@@ -483,6 +483,42 @@ def bash_write_targets(tokens):
     return targets
 
 
+# --- Código inline de interpretador citando o hook ---------------------------
+INTERPRETER = re.compile(r"^(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|perl|ruby|php)$")
+
+
+INLINE_CODE_FLAGS = {"-c", "-e", "-E", "--eval", "-p", "--print", "-r"}
+
+
+GUARDRAIL_PATH_MENTION = re.compile(r"\.claude/(?:hooks/|settings(?:\.local)?\.json)")
+
+
+def runs_inline_code(tokens):
+    """python3 -c '...', node -e '...', python3 - <<EOF, ... | python3: código que não vem de um arquivo."""
+    tokens = strip_redirections(strip_wrappers(tokens))
+    if not tokens or not INTERPRETER.match(os.path.basename(tokens[0])):
+        return False
+    for arg in tokens[1:]:
+        if arg in INLINE_CODE_FLAGS or arg == "-":
+            return True
+        if arg == "-m" or not arg.startswith("-"):
+            return False  # módulo ou script: o código está num arquivo
+    return True  # sem script: lê o código da entrada (heredoc ou pipe)
+
+
+def check_inline_guardrail_edit(command):
+    """Interpretador com código inline que cita o hook ou os settings: a escrita não aparece como alvo
+    de um comando (Write/Edit, sed -i, >), então a autoproteção não a veria."""
+    if not GUARDRAIL_PATH_MENTION.search(command):
+        return
+    if any(runs_inline_code(tokens) for tokens in split_segments(command)):
+        decide("ask",
+               "AGENTS.md §4: o comando roda código inline (python -c, heredoc, node -e...) que cita "
+               ".claude/hooks/ ou .claude/settings; ele pode mudar os guardrails do Hub sem passar pela "
+               "confirmação. Edite o hook e os settings com Write/Edit (docs/hub-maintenance.md) ou confirme "
+               "que é a manutenção pedida.")
+
+
 def check_bash_writes(tokens, directory):
     for target in bash_write_targets(tokens):
         path = os.path.realpath(os.path.join(directory, os.path.expandvars(os.path.expanduser(target))))

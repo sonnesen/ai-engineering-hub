@@ -475,6 +475,30 @@ class GuardrailsTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.bash(command), "ask")
 
+    def test_interpretador_com_codigo_inline_citando_hook_ou_settings_pede_confirmacao(self):
+        for command in (
+                "python3 - <<'EOF'\np='.claude/hooks/hub_guardrails/git.py'\nopen(p,'w').write('')\nEOF",
+                "python3 <<EOF\nopen('.claude/settings.json','w').write('{}')\nEOF",
+                "python3 -c \"open('.claude/hooks/guardrails.py','a').write('#')\"",
+                "cd /tmp && node -e \"require('fs').writeFileSync('.claude/settings.local.json','{}')\"",
+                "echo \"open('.claude/hooks/x.py','w')\" | python3",
+                "env A=1 ruby -e \"File.write('.claude/hooks/x.py','')\"",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "ask")
+                self.assertIn("Write/Edit", self.bash_reason(command))
+
+    def test_interpretador_sem_codigo_inline_ou_sem_citar_o_hook_segue(self):
+        for command in (
+                "python3 .claude/hooks/guardrails.py < /tmp/claude-x/evento.json",  # roda o hook, não o edita
+                "python3 -m unittest tests.test_guardrails",
+                "python3 - <<'EOF'\nprint('docs/failure-log.md')\nEOF",
+                "grep -n deny .claude/hooks/hub_guardrails/git.py",
+                "gh pr create --body-file - <<'PR'\nCorrige .claude/hooks/hub_guardrails/git.py\nPR",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(self.bash(command), "segue")
+
     def test_editar_hook_com_hub_em_master_e_negado(self):
         subprocess.run(["git", "-C", str(self.hub), "switch", "-q", "-c", "master"], check=True,
                        env={**os.environ, **GIT_ENV})
