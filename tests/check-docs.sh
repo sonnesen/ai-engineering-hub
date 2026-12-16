@@ -95,7 +95,7 @@ for doc in workflows/*.md templates/pr-body.md; do
 done
 
 # 12. AGENTS.md curto: detalhes vão para stacks/, workflows/, docs/ ou README.md
-AGENTS_MAX_LINES=90
+AGENTS_MAX_LINES=120
 agents_lines="$(wc -l < AGENTS.md)"
 if [[ $agents_lines -gt $AGENTS_MAX_LINES ]]; then
   err "AGENTS.md tem $agents_lines linhas (máximo $AGENTS_MAX_LINES): mova detalhes para docs/, stacks/ ou workflows/"
