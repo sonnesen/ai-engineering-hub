@@ -5,7 +5,7 @@ seguindo as convenções do projeto e sem quebrar contratos existentes.
 
 ## Pré-requisitos
 
-- [ ] Workspace: `scripts/prepare-workspace.sh <repo> feat/<descricao-curta>`.
+- [ ] Workspace: `scripts/prepare-workspace.sh <repo> feat/<N>-<descricao-curta> --issue <N>` (issue aberta em In progress: `docs/issue-flow.md`).
 - [ ] Guia da stack lido (`stacks/<stack>.md`; em Java, `java-core.md` + o guia do framework).
 - [ ] Requisito claro: o que deve acontecer, para quem, e os **critérios de aceitação** verificáveis.
       Ambíguo → pergunte antes de começar.

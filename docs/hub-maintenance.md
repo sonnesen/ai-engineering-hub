@@ -6,8 +6,10 @@ repositório alvo.
 ## Onde e como trabalhar
 
 - Trabalhe direto na pasta do Hub; não use `workspace/` (o `scripts/prepare-workspace.sh` recusa o próprio Hub).
-- Crie uma branch **antes** de editar (`docs/...`, `feat/...`, `fix/...`); nunca commite em `master`
-  (o hook nega escrita no Hub em branch protegida).
+- Antes de editar, a mudança precisa de uma issue no próprio Hub, aberta em **In progress**
+  (`docs/issue-flow.md`). Sem `prepare-workspace.sh` aqui, confira o status pelo comando do guia.
+- Crie uma branch **antes** de editar (`docs/<N>-...`, `feat/<N>-...`, `fix/<N>-...`); nunca commite em `master`
+  (o hook nega escrita no Hub em branch protegida). O PR leva `Closes #<N>`.
 - A entrega é por commit semântico e PR, como na §3 do `AGENTS.md`. O merge só acontece com confirmação do
   usuário (§4).
 - A exceção vale só para a pasta do Hub: os demais repositórios de `$LOCAL_REPOS_DIR` continuam intocáveis.

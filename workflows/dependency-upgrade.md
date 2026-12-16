@@ -4,7 +4,7 @@
 
 ## Pré-requisitos
 
-- [ ] Workspace: `scripts/prepare-workspace.sh <repo> build/upgrade-<alvo>`.
+- [ ] Workspace: `scripts/prepare-workspace.sh <repo> build/<N>-upgrade-<alvo> --issue <N>` (issue aberta em In progress: `docs/issue-flow.md`).
 - [ ] Guia da stack lido (`stacks/<stack>.md`; em Java, `java-core.md` + o guia do framework).
 - [ ] Escopo: quais dependências (ou "todas as patch/minor", ou um framework: "Spring Boot 2.7 → 3.x",
       "Spring Boot 3.x → 4.x", "Quarkus 2 → 3", "Micronaut 3 → 4").

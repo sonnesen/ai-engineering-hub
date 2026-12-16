@@ -6,6 +6,8 @@ Use este modelo no `gh pr create` dos repositórios alvo (AGENTS.md §3). Como p
   ou `docs/pull_request_template.md`), **ele prevalece**: use as seções dele e distribua nelas as
   informações abaixo, sem omitir a evidência dos sensores.
 - Escreva no idioma usado nos PRs e commits do repositório alvo.
+- `Closes #<N>` é obrigatório: liga o PR à issue da tarefa (`docs/issue-flow.md`), que vai para In review e,
+  no merge, para Done.
 - Copie só o bloco entre as linhas `---`, substitua os `<...>`, inclua a seção específica do workflow
   e **apague** instruções, seções que não se aplicam e as que ficariam vazias.
 - Envie sem criar arquivo dentro do workspace (ele seria commitado por engano):
@@ -18,7 +20,9 @@ Use este modelo no `gh pr create` dos repositórios alvo (AGENTS.md §3). Como p
 ---
 
 ## Contexto
-<Por que a mudança existe: problema, pedido ou objetivo. Link da issue, se houver (`Closes #N`).>
+<Por que a mudança existe: problema, pedido ou objetivo.>
+
+Closes #<N>
 
 ## Mudanças
 - <O que mudou, agrupado por commit ou área. Uma linha por item.>

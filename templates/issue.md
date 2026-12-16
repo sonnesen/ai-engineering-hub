@@ -1,6 +1,6 @@
 # Modelo de issue — repositórios alvo
 
-Use este modelo no `gh issue create` dos repositórios alvo. Como preencher:
+Use este modelo no `gh issue create` dos repositórios alvo e do próprio Hub. Como preencher:
 
 - Se o repositório alvo tiver modelo próprio (`.github/ISSUE_TEMPLATE/` ou `.github/issue_template.md`),
   **ele prevalece**: use as seções dele e distribua nelas as informações abaixo.
@@ -20,6 +20,8 @@ Use este modelo no `gh issue create` dos repositórios alvo. Como preencher:
   <corpo preenchido>
   ISSUE
   ```
+- Logo após criar, defina o status **Draft** (toda issue nova nasce em Backlog) e siga o fluxo de
+  `docs/issue-flow.md`: Backlog só com a aprovação do usuário; In progress antes de implementar.
 
 ---
 

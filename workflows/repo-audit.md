@@ -4,6 +4,8 @@
 
 ## Regras
 
+- Dispensa issue (`docs/issue-flow.md`). Cada achado que o usuário quiser tratar vira uma issue em Draft
+  (`templates/issue.md`), que segue o fluxo antes de qualquer código.
 - Somente leitura: nenhum commit, push ou PR. Pode-se executar build/testes/linters (geram artefatos
   locais no workspace, que é descartável).
 - Workspace: `scripts/prepare-workspace.sh <repo> audit/<aaaa-mm-dd>`.

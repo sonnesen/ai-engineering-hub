@@ -5,7 +5,7 @@ que falhava antes e passa depois. Nada de refatoração "de carona".
 
 ## Pré-requisitos
 
-- [ ] Workspace: `scripts/prepare-workspace.sh <repo> fix/<descricao-curta>`.
+- [ ] Workspace: `scripts/prepare-workspace.sh <repo> fix/<N>-<descricao-curta> --issue <N>` (issue aberta em In progress: `docs/issue-flow.md`).
 - [ ] Guia da stack lido (`stacks/<stack>.md`; em Java, `java-core.md` + o guia do framework).
 - [ ] Descrição do bug: comportamento **esperado** × **observado**, como reproduzir, ambiente/versão,
       issue ou log de referência. Faltou algo essencial → pergunte antes de começar.

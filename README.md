@@ -72,6 +72,7 @@ ai-engineering-hub/
 │   └── handoff.md            # modelo para passar adiante uma tarefa interrompida
 ├── docs/
 │   ├── hub-maintenance.md    # como evoluir o próprio Hub (AGENTS.md §6, carregado sob demanda)
+│   ├── issue-flow.md         # fluxo de issues: nenhum código sem issue em In progress (AGENTS.md §3)
 │   └── failure-log.md        # falha observada -> defesa -> teste; roteiro de obsolescência
 ├── tests/                    # testes dos scripts, do hook e da documentação
 ├── stacks/                   # guias por linguagem/framework (padrões + sensores)
@@ -286,12 +287,13 @@ Para conferir os valores em uso: `scripts/prepare-workspace.sh --help`.
 scripts/doctor.sh
 
 # Cria workspace isolado (worktree se o repo existir localmente; clone via gh caso contrário)
-scripts/prepare-workspace.sh <repo> <branch>
-scripts/prepare-workspace.sh bookstore refactor/order-service
+# Exige a issue da tarefa aberta em In progress (docs/issue-flow.md); branch audit/... dispensa
+scripts/prepare-workspace.sh <repo> <branch> --issue <N>
+scripts/prepare-workspace.sh bookstore refactor/42-order-service --issue 42
 
 # Remove o workspace (pede confirmação; use --yes para pular)
-scripts/cleanup-workspace.sh bookstore refactor/order-service
-scripts/cleanup-workspace.sh workspace/bookstore-refactor-order-service --yes
+scripts/cleanup-workspace.sh bookstore refactor/42-order-service
+scripts/cleanup-workspace.sh workspace/bookstore-refactor-42-order-service --yes
 
 # Remove o workspace e apaga a branch local, se todos os commits dela estão no remoto (auditoria, PR mergeado);
 # com <repo> <branch>, funciona também depois que o workspace já foi removido

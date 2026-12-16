@@ -8,7 +8,7 @@ quando necessários** (contexto progressivo). Mapa do Hub, scripts e decisões d
 
 - **Nunca** edite arquivos em `$LOCAL_REPOS_DIR` (padrão: a pasta que contém o Hub) nem fora de `workspace/`.
   Única exceção: a manutenção do próprio Hub (§6).
-- Antes de ler em detalhe ou alterar: `scripts/prepare-workspace.sh <repo> <tipo>/<descricao-curta>`.
+- Antes de ler em detalhe ou alterar: `scripts/prepare-workspace.sh <repo> <tipo>/<N>-<descricao> --issue <N>`.
   Ele cria `workspace/<repo>-<branch>`: `git worktree` a partir de `origin/HEAD` se o repositório existe
   localmente (o `.git` local recebe `fetch --prune`, a branch e a worktree), senão `gh repo clone`.
   Não rode `git` na pasta local para "ajustar" isso.
@@ -43,6 +43,9 @@ pedido explícito) → `workflows/ci-setup.md`. Tarefa mista → um workflow por
 
 ## 3. Ciclo obrigatório de execução
 
+0. **Issue** — nenhum código sem issue **aberta em In progress** (`docs/issue-flow.md`): crie-a em Draft
+   (`templates/issue.md`), mova para Backlog só com aprovação do usuário e para In progress antes de implementar.
+   Auditoria (`workflows/repo-audit.md`) dispensa issue. O PR leva `Closes #<N>`.
 1. **Descoberta** — estrutura, build, testes e convenções. Baseline: `scripts/run-sensors.sh <workspace>`
    (em monorepo, por módulo). Baseline vermelha → **pare e reporte** antes de mudar algo.
 2. **Rede de segurança** — sem testes cobrindo o código afetado, escreva **testes de caracterização** do
