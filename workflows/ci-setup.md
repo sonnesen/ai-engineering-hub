@@ -8,7 +8,7 @@ release nem publicação de artefatos.
 
 - [ ] **Pedido explícito do usuário** para configurar o CI (AGENTS.md §4). O hook pede confirmação ao editar
       `.github/workflows/`: é esperado, e o pedido do usuário é o que autoriza.
-- [ ] Workspace: `scripts/prepare-workspace.sh <repo> ci/<descricao-curta>`.
+- [ ] Workspace: `scripts/prepare-workspace.sh <repo> ci/<N>-<descricao-curta> --issue <N>` (issue aberta em In progress: `docs/issue-flow.md`).
 - [ ] Guia da stack lido (`stacks/<stack>.md`; em Java, `java-core.md` + o guia do framework).
 - [ ] Para escolher entre vários repositórios, `scripts/inventory.sh` lista em "Pontos de atenção" os ativos sem CI.
 

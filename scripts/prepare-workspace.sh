@@ -15,15 +15,21 @@
 # Recusa como branch de trabalho main, master e a branch padrão do remoto (origin/HEAD,
 # ex.: develop), as mesmas que o hook de guardrails protege (AGENTS.md §4).
 #
+# Exige a issue ativa da tarefa (AGENTS.md §3, docs/issue-flow.md): --issue <N> de
+# $GITHUB_OWNER/<repo>, aberta e com status "In progress", consultada via `gh api graphql`
+# antes de qualquer acesso a repositório. Falha fechado se a consulta não for possível.
+# Branches audit/... (workflows/repo-audit.md, só leitura) dispensam a issue.
+#
 # Uso:
-#   scripts/prepare-workspace.sh <nome-do-repo> <nome-da-branch>
+#   scripts/prepare-workspace.sh <nome-do-repo> <nome-da-branch> --issue <N>
 #
 # Variáveis de ambiente ou .env do Hub (opcionais; veja .env.example):
 #   LOCAL_REPOS_DIR  Pasta dos repositórios locais (padrão: pasta que contém o Hub)
 #   GITHUB_OWNER     Dono/organização no GitHub    (padrão: dono do remoto origin do Hub)
 #
-# Exemplo:
-#   scripts/prepare-workspace.sh bookstore refactor/order-service
+# Exemplos:
+#   scripts/prepare-workspace.sh bookstore refactor/42-order-service --issue 42
+#   scripts/prepare-workspace.sh bookstore audit/2026-12-16
 # =============================================================================
 set -euo pipefail
 
@@ -41,9 +47,12 @@ source "$HUB_ROOT/scripts/lib/config.sh"
 
 usage() {
   cat <<EOF
-Uso: $(basename "$0") <nome-do-repo> <nome-da-branch>
+Uso: $(basename "$0") <nome-do-repo> <nome-da-branch> --issue <N>
 
 Cria um workspace isolado em workspace/<repo>-<branch>.
+
+  --issue <N>  issue da tarefa em \$GITHUB_OWNER/<repo>: precisa estar aberta e com
+               status "In progress" (docs/issue-flow.md). Dispensada em branch audit/...
 
 Variáveis de ambiente:
   LOCAL_REPOS_DIR  (atual: $LOCAL_REPOS_DIR)
@@ -57,6 +66,16 @@ EOF
 if [[ $# -eq 1 && ( "$1" == "-h" || "$1" == "--help" ) ]]; then
   usage; exit 0
 fi
+ISSUE=""
+ARGS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --issue)   [[ $# -ge 2 ]] || { usage >&2; exit 2; }; ISSUE="$2"; shift 2 ;;
+    --issue=*) ISSUE="${1#--issue=}"; shift ;;
+    *)         ARGS+=("$1"); shift ;;
+  esac
+done
+set -- ${ARGS[@]+"${ARGS[@]}"}
 [[ $# -eq 2 ]] || { usage >&2; exit 2; }
 
 # shellcheck source=lib/require-git.sh
@@ -75,6 +94,38 @@ git check-ref-format --branch "$BRANCH_NAME" >/dev/null 2>&1 \
 case "$BRANCH_NAME" in
   main|master) die "Proibido trabalhar diretamente em '$BRANCH_NAME'. Use uma branch de trabalho (ex.: refactor/xyz)." ;;
 esac
+
+# --- Issue ativa (AGENTS.md §3, docs/issue-flow.md) ---------------------------
+# Antes de qualquer acesso a repositório: sem issue em In progress, nada é preparado.
+ISSUE_LINE=""
+check_issue() {
+  if [[ "$BRANCH_NAME" == audit/* ]]; then
+    [[ -z "$ISSUE" ]] || warn "Branch audit/ (só leitura) dispensa issue; --issue $ISSUE ignorado."
+    ISSUE=""; return 0
+  fi
+  [[ -n "$ISSUE" ]] \
+    || die "Informe a issue da tarefa: --issue <N>. Nenhum código sem issue em In progress (docs/issue-flow.md)."
+  [[ "$ISSUE" =~ ^[1-9][0-9]*$ ]] || die "Número de issue inválido: '$ISSUE'."
+  [[ -n "$GITHUB_OWNER" ]] \
+    || die "GITHUB_OWNER não definido: não há como consultar a issue #$ISSUE. Defina-o no ambiente ou no .env."
+  command -v gh >/dev/null 2>&1 || die "GitHub CLI (gh) não instalado: não há como consultar a issue #$ISSUE."
+
+  local repo="$GITHUB_OWNER/$REPO_NAME" out state st
+  # shellcheck disable=SC2016  # $o, $r e $n são variáveis do GraphQL, não do shell
+  out="$(gh api graphql \
+          -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){state status{name}}}}' \
+          -f o="$GITHUB_OWNER" -f r="$REPO_NAME" -F n="$ISSUE" \
+          --jq '.data.repository.issue | "\(.state)|\(.status.name // "")"' 2>&1)" \
+    || die "Não foi possível consultar a issue #$ISSUE de $repo (gh api graphql): $out"
+  IFS='|' read -r state st <<< "$out"
+  [[ "$state" == "OPEN" ]] \
+    || die "A issue #$ISSUE de $repo não está aberta (estado: ${state:-desconhecido}). Use uma issue aberta em In progress."
+  [[ "$st" == "In progress" ]] \
+    || die "A issue #$ISSUE de $repo está em '${st:-sem status}', não em 'In progress'. Siga o fluxo de docs/issue-flow.md: com a issue aprovada (Backlog), mova-a para In progress antes de implementar."
+  log "Issue #$ISSUE de $repo: aberta, em In progress."
+  ISSUE_LINE="#$ISSUE (In progress)"
+}
+check_issue
 
 BRANCH_SLUG="${BRANCH_NAME//\//-}"
 DEST="$WORKSPACE_DIR/${REPO_NAME}-${BRANCH_SLUG}"
@@ -217,6 +268,7 @@ cat <<EOF
   Branch      : $BRANCH_NAME (base: $BASE_REF)
   Caminho     : $DEST
 EOF
+[[ -n "$ISSUE_LINE" ]] && echo "  Issue       : $ISSUE_LINE"
 [[ -f "$DEST/.gitmodules" ]] && echo "  Submódulos  : $SUBMODULES"
 if [[ -n "$MODULES" ]]; then
   echo "  Stack(s)    : desconhecida na raiz; módulos detectados:"

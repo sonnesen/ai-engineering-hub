@@ -6,7 +6,7 @@ observado → `workflows/bugfix.md`; rede de segurança para refatorar → `work
 
 ## Pré-requisitos
 
-- [ ] Workspace: `scripts/prepare-workspace.sh <repo> test/<descricao-curta>`.
+- [ ] Workspace: `scripts/prepare-workspace.sh <repo> test/<N>-<descricao-curta> --issue <N>` (issue aberta em In progress: `docs/issue-flow.md`).
 - [ ] Guia da stack lido (`stacks/<stack>.md`): framework de testes, local dos testes e mocks seguem o projeto.
 - [ ] Alvos combinados: quais módulos/arquivos (ex.: "achado 3 da auditoria: `src/coupon_parser.py`").
 

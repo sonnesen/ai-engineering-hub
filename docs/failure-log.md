@@ -68,6 +68,9 @@ Defesas consideradas e **não** adotadas por falta de falha observada. Elas entr
 
 - **Hook `Stop` que confere sensores verdes antes de encerrar.** Entra se um PR for aberto com sensor vermelho
   sem a falha estar declarada no corpo.
+- **Hook que exige issue em In progress antes de editar.** Hoje a regra está no `AGENTS.md` §3 e no
+  `prepare-workspace.sh` (`--issue`), que não cobre a manutenção do Hub. Entra se o agente editar código sem
+  issue ativa.
 - **Hook `PostToolUse` que roda testes após cada edição.** Os sensores levam minutos, e a validação já é exigida
   pela §3. Entra se o agente acumular várias edições quebradas antes de rodar os sensores.
 

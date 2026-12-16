@@ -167,9 +167,31 @@ setup_local_repo() {
   git -C "$ORIGIN" branch -q -D velha                       # removida no remoto
   echo "stash do usuário" >> "$APP/a.txt" && git -C "$APP" stash -q
   echo "trabalho do usuário" >> "$APP/a.txt"                # alteração não commitada
+  install_fake_gh
 }
-prepare_app() {  # <branch>
-  run env LOCAL_REPOS_DIR="$TEST_TMP/projetos" "$FAKE_HUB/scripts/prepare-workspace.sh" app "$1"
+# gh falso: clona do remoto local e responde à consulta da issue com $FAKE_ISSUE
+# ("ESTADO|status", já no formato do --jq); sem FAKE_ISSUE a consulta falha. Registra as chamadas.
+install_fake_gh() {
+  mkdir -p "$TEST_TMP/bin"
+  cat > "$TEST_TMP/bin/gh" <<FAKE
+#!/usr/bin/env bash
+echo "\$*" >> "$TEST_TMP/gh.log"
+case "\$1 \$2" in
+  "auth status") exit 0 ;;
+  "repo clone") exec git clone -q "$ORIGIN" "\$4" ;;
+  "api graphql") [[ -n "\${FAKE_ISSUE:-}" ]] || { echo "GraphQL: Could not resolve to an Issue" >&2; exit 1; }
+                 echo "\$FAKE_ISSUE"; exit 0 ;;
+esac
+exit 1
+FAKE
+  chmod +x "$TEST_TMP/bin/gh"
+}
+ISSUE_OK="OPEN|In progress"
+prepare_app() {  # <branch> [args extras; padrão: --issue 7, em In progress]
+  local branch="$1"; shift
+  [[ $# -gt 0 ]] || set -- --issue 7
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_ISSUE="${FAKE_ISSUE-$ISSUE_OK}" LOCAL_REPOS_DIR="$TEST_TMP/projetos" \
+    GITHUB_OWNER=dono "$FAKE_HUB/scripts/prepare-workspace.sh" app "$branch" "$@"
 }
 
 test_worktree_preserva_branch_arquivos_e_stash_do_usuario() {
@@ -265,24 +287,92 @@ test_worktree_existente_da_mesma_branch_sugere_reutilizar() {
   assert_contains "$output" "Workspace já existe"
 }
 
+# --- Issue ativa (docs/issue-flow.md) ------------------------------------------
+assert_nada_preparado() {
+  assert_not_exists "$FAKE_HUB/workspace/app-feat-7-x"
+  assert_eq 1 "$(git -C "$APP" worktree list | wc -l | tr -d ' ')" "nenhuma worktree deveria ter sido criada"
+}
+
+test_issue_em_in_progress_prepara_e_aparece_no_resumo() {
+  setup_local_repo
+  prepare_app feat/7-x
+  assert_eq 0 "$status" "$output"
+  assert_contains "$output" "Issue       : #7 (In progress)"
+  assert_contains "$(cat "$TEST_TMP/gh.log")" "o=dono -f r=app -F n=7"
+}
+
+test_issue_aceita_forma_com_igual_e_antes_dos_posicionais() {
+  setup_local_repo
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_ISSUE="$ISSUE_OK" LOCAL_REPOS_DIR="$TEST_TMP/projetos" GITHUB_OWNER=dono \
+    "$FAKE_HUB/scripts/prepare-workspace.sh" --issue=7 app feat/7-x
+  assert_eq 0 "$status" "$output"
+}
+
+test_sem_issue_recusa_antes_de_tocar_no_repositorio() {
+  setup_local_repo
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_ISSUE="$ISSUE_OK" LOCAL_REPOS_DIR="$TEST_TMP/projetos" GITHUB_OWNER=dono \
+    "$FAKE_HUB/scripts/prepare-workspace.sh" app feat/7-x
+  assert_eq 1 "$status"; assert_contains "$output" "Informe a issue da tarefa: --issue <N>"
+  assert_nada_preparado
+}
+
+test_issue_fora_de_in_progress_recusa() {
+  setup_local_repo
+  for st in "" Draft Backlog Todo "In review"; do
+    FAKE_ISSUE="OPEN|$st" prepare_app feat/7-x
+    assert_eq 1 "$status" "status '$st' deveria recusar"
+    assert_contains "$output" "está em '${st:-sem status}', não em 'In progress'"
+  done
+  assert_nada_preparado
+}
+
+test_issue_fechada_recusa() {
+  setup_local_repo
+  FAKE_ISSUE="CLOSED|Done" prepare_app feat/7-x
+  assert_eq 1 "$status"; assert_contains "$output" "não está aberta (estado: CLOSED)"
+  assert_nada_preparado
+}
+
+test_falha_na_consulta_da_issue_recusa() {
+  setup_local_repo
+  FAKE_ISSUE="" prepare_app feat/7-x
+  assert_eq 1 "$status"; assert_contains "$output" "Não foi possível consultar a issue #7 de dono/app"
+  assert_contains "$output" "Could not resolve to an Issue"
+  assert_nada_preparado
+}
+
+test_numero_de_issue_invalido_recusa() {
+  setup_local_repo
+  prepare_app feat/7-x --issue 7a
+  assert_eq 1 "$status"; assert_contains "$output" "Número de issue inválido: '7a'"
+  prepare_app feat/7-x --issue
+  assert_eq 2 "$status"
+}
+
+test_branch_audit_dispensa_issue_sem_consultar_o_github() {
+  setup_local_repo
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_ISSUE="" LOCAL_REPOS_DIR="$TEST_TMP/projetos" GITHUB_OWNER=dono \
+    "$FAKE_HUB/scripts/prepare-workspace.sh" app audit/2026-12-16
+  assert_eq 0 "$status" "$output"
+  [[ ! -s "$TEST_TMP/gh.log" ]] || fail "o gh não deveria ter sido chamado: $(cat "$TEST_TMP/gh.log")"
+  case "$output" in *"Issue       :"*) fail "branch audit/ não deveria mostrar issue" ;; esac
+}
+
+test_branch_audit_ignora_issue_informada_com_aviso() {
+  setup_local_repo
+  FAKE_ISSUE="" prepare_app audit/2026-12-16 --issue 7
+  assert_eq 0 "$status" "$output"
+  assert_contains "$output" "dispensa issue; --issue 7 ignorado"
+}
+
 # --- Modo clone (gh falso que clona do remoto local) ---------------------------
 setup_clone() {
   setup_local_repo
   rm -rf "$APP"                                  # sem repositório local: modo clone
-  mkdir -p "$TEST_TMP/bin"
-  cat > "$TEST_TMP/bin/gh" <<FAKE
-#!/usr/bin/env bash
-case "\$1 \$2" in
-  "auth status") exit 0 ;;
-  "repo clone") exec git clone -q "$ORIGIN" "\$4" ;;
-esac
-exit 1
-FAKE
-  chmod +x "$TEST_TMP/bin/gh"
 }
 prepare_clone() {  # <branch>
-  run env PATH="$TEST_TMP/bin:$PATH" LOCAL_REPOS_DIR="$TEST_TMP/projetos" GITHUB_OWNER=dono \
-    "$FAKE_HUB/scripts/prepare-workspace.sh" app "$1"
+  run env PATH="$TEST_TMP/bin:$PATH" FAKE_ISSUE="$ISSUE_OK" LOCAL_REPOS_DIR="$TEST_TMP/projetos" GITHUB_OWNER=dono \
+    "$FAKE_HUB/scripts/prepare-workspace.sh" app "$1" --issue 7
 }
 
 test_clone_cria_workspace_na_branch_de_trabalho() {
