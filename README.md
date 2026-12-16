@@ -68,6 +68,7 @@ ai-engineering-hub/
 │       └── sensors-compare.sh # run-sensors.sh: regressões e limite de tentativas
 ├── templates/
 │   ├── pr-body.md            # modelo de corpo de PR para os repositórios alvo
+│   ├── issue.md              # modelo de issue para os repositórios alvo (por tipo)
 │   └── handoff.md            # modelo para passar adiante uma tarefa interrompida
 ├── docs/
 │   ├── hub-maintenance.md    # como evoluir o próprio Hub (AGENTS.md §6, carregado sob demanda)
@@ -528,6 +529,7 @@ Dependências: `bash`, `git`, `python3` e, opcionalmente, `shellcheck` (`sudo ap
   casos em `tests/test_guardrails.py`. Registre a falha que motivou a regra em `docs/failure-log.md`.
 - **Novo workflow:** crie `workflows/<nome>.md` com pré-requisitos, passos, critérios de parada e formato de entrega.
   Se ele abrir PR, cite `templates/pr-body.md` e acrescente lá a seção específica (o `tests/check-docs.sh` confere).
+  Se ele resolver um tipo novo de issue, acrescente a seção específica em `templates/issue.md`.
 - Mantenha o `AGENTS.md` curto (o `tests/check-docs.sh` limita o número de linhas): detalhes vão para `stacks/`,
   `workflows/` ou `docs/`.
 - Mudanças no próprio Hub seguem o `AGENTS.md` §6 e `docs/hub-maintenance.md`: direto na pasta do Hub, sempre em
