@@ -10,10 +10,13 @@ from .changes import check_new_dependencies, check_sensitive_file
 # --- Escrita de arquivos -----------------------------------------------------
 def is_guardrail_config(path):
     """O próprio hook e os settings que o registram: mudá-los altera os guardrails na hora
-    (o hook é relido a cada chamada)."""
-    claude_dir = os.path.join(HUB_ROOT, ".claude")
-    return is_inside(path, os.path.join(claude_dir, "hooks")) or (
-        os.path.dirname(path) == claude_dir and re.match(r"^settings(\.local)?\.json$", os.path.basename(path)))
+    (o hook é relido a cada chamada). O Copilot CLI também lê .github/hooks/ e .github/copilot/settings*.json,
+    que podem desativar os hooks (disableAllHooks)."""
+    if any(is_inside(path, os.path.join(HUB_ROOT, *parts)) for parts in ((".claude", "hooks"), (".github", "hooks"))):
+        return True
+    settings_dirs = (os.path.join(HUB_ROOT, ".claude"), os.path.join(HUB_ROOT, ".github", "copilot"))
+    return os.path.dirname(path) in settings_dirs and bool(
+        re.match(r"^settings(\.local)?\.json$", os.path.basename(path)))
 
 
 def ask_guardrail_change(path):
@@ -44,7 +47,8 @@ def check_file_write(tool_input, cwd):
         return
 
     home = os.path.expanduser("~")
-    if is_inside(path, os.path.join(home, ".claude")) or re.match(r"^/tmp/claude-[^/]+/", path):
+    agent_dirs = (os.path.join(home, ".claude"), os.path.join(home, ".copilot", "session-state"))
+    if any(is_inside(path, d) for d in agent_dirs) or re.match(r"^/tmp/claude-[^/]+/", path):
         return
 
     local_repos = load_local_repos_dir()
