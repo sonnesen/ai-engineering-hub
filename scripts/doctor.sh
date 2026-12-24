@@ -10,6 +10,7 @@
 #     SEM os guardrails, em silêncio (o hook é fail-open). Abaixo de 3.11, avisa que
 #     pyproject.toml, Pipfile e *.versions.toml não são verificados (sem tomllib);
 #   - LOCAL_REPOS_DIR e GITHUB_OWNER (scripts/lib/config.sh, inclusive avisos do .env);
+#   - com o copilot instalado: se o hook entende as escritas dele e se o Hub é pasta confiável;
 #   - shellcheck (só para manter o Hub: scripts/test.sh).
 #
 # Uso:
@@ -123,6 +124,33 @@ if [[ -n "$GITHUB_OWNER" ]]; then
   ok "GITHUB_OWNER=$GITHUB_OWNER"
 else
   avisa "GITHUB_OWNER vazio (sem origin no GitHub e sem .env): o clone sob demanda não funciona; worktrees de repositórios locais sim."
+fi
+
+# --- GitHub Copilot CLI (opcional) ----------------------------------------------
+# Só quando instalado. O Copilot roda o hook de .claude/settings.json, com outros argumentos nas
+# escritas, e pula os hooks do repositório se a pasta não for confiável.
+if command -v copilot >/dev/null 2>&1 && [[ -n "$python_version" ]]; then
+  section "GitHub Copilot CLI"
+  # apply_patch sintético num repositório local: tem de ser negado. Nada é escrito.
+  event="$(python3 -c 'import json, sys; print(json.dumps({"tool_name": "Edit", "cwd": sys.argv[1],
+    "tool_input": "*** Begin Patch\n*** Add File: %s/doctor-check.txt\n+x\n*** End Patch\n" % sys.argv[2]}))' \
+    "$HUB_ROOT" "$LOCAL_REPOS_DIR")"
+  hook_output="$(printf '%s' "$event" | HUB_GUARDRAILS_AUDIT=0 python3 "$HOOK" 2>&1)"
+  if [[ "$hook_output" == *'"permissionDecision": "deny"'* ]]; then
+    ok "hook entende as escritas do Copilot CLI (apply_patch negado)"
+  else
+    erro "o hook não negou uma escrita no formato do Copilot CLI. Saída: ${hook_output:-<vazia>}"
+  fi
+  config="${COPILOT_HOME:-$HOME/.copilot}/config.json"
+  if python3 -c 'import json, os, sys
+text = "".join(l for l in open(sys.argv[1], encoding="utf-8") if not l.lstrip().startswith("//"))
+trusted = json.loads(text).get("trustedFolders", [])
+sys.exit(os.path.realpath(sys.argv[2]) not in [os.path.realpath(p) for p in trusted])' \
+    "$config" "$HUB_ROOT" 2>/dev/null; then
+    ok "Hub é pasta confiável para o Copilot CLI"
+  else
+    avisa "o Hub não está nas pastas confiáveis do Copilot CLI: abra o copilot nele e confirme a confiança. Com -p, use --trust-folder; sem isso os hooks são pulados."
+  fi
 fi
 
 # --- Manutenção do Hub ----------------------------------------------------------

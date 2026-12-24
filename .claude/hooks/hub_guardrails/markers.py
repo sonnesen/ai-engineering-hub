@@ -36,7 +36,9 @@ def edit_texts(tool_input, path):
         edits = tool_input.get("edits") or []
         return ("\n".join(e.get("old_string", "") for e in edits),
                 "\n".join(e.get("new_string", "") for e in edits))
-    if "content" in tool_input:  # Write: compara com o arquivo atual
+    if "previous_content" in tool_input:  # patch do Copilot: o antes pode estar em outro arquivo (rename)
+        return tool_input["previous_content"], tool_input.get("content")
+    if "content"in tool_input:  # Write: compara com o arquivo atual
         old = ""
         try:
             if os.path.getsize(path) <= MAX_EXISTING_FILE:

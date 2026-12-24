@@ -490,7 +490,8 @@ INTERPRETER = re.compile(r"^(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|deno|bun|pe
 INLINE_CODE_FLAGS = {"-c", "-e", "-E", "--eval", "-p", "--print", "-r"}
 
 
-GUARDRAIL_PATH_MENTION = re.compile(r"\.claude/(?:hooks/|settings(?:\.local)?\.json)")
+GUARDRAIL_PATH_MENTION = re.compile(
+    r"\.claude/(?:hooks/|settings(?:\.local)?\.json)|\.github/(?:hooks/|copilot/settings(?:\.local)?\.json)")
 
 
 def runs_inline_code(tokens):
@@ -514,7 +515,7 @@ def check_inline_guardrail_edit(command):
     if any(runs_inline_code(tokens) for tokens in split_segments(command)):
         decide("ask",
                "AGENTS.md §4: o comando roda código inline (python -c, heredoc, node -e...) que cita "
-               ".claude/hooks/ ou .claude/settings; ele pode mudar os guardrails do Hub sem passar pela "
+               ".claude/hooks/, .claude/settings ou a configuração de hooks em .github/; ele pode mudar os guardrails do Hub sem passar pela "
                "confirmação. Edite o hook e os settings com Write/Edit (docs/hub-maintenance.md) ou confirme "
                "que é a manutenção pedida.")
 

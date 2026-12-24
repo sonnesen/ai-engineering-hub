@@ -971,5 +971,84 @@ class GuardrailsTest(unittest.TestCase):
         self.assertEqual(self.bash("ls -la"), "segue")
 
 
+    # --- formatos do GitHub Copilot CLI ---------------------------------------
+    # Capturados do Copilot CLI 1.0.129 com o hook PreToolUse de .claude/settings.json.
+    def patch(self, *lines):
+        return self.decide("Edit", "\n".join(["*** Begin Patch", *lines, "*** End Patch", ""]))
+
+    def test_copilot_create_e_edit_seguem_as_regras_de_caminho(self):
+        fora = str(self.projects / "outro-repo" / "x.md")
+        self.assertEqual(self.decide("Write", {"path": fora, "file_text": "x"}), "deny")
+        self.assertEqual(self.decide("Edit", {"path": fora, "old_str": "a", "new_str": "b"}), "deny")
+        dentro = str(self.ws_feat / "a.txt")
+        self.assertEqual(self.decide("Write", {"path": dentro, "file_text": "x"}), "segue")
+
+    def test_copilot_create_e_edit_detectam_marcador_e_dependencia(self):
+        teste = str(self.ws_feat / "A.java")
+        self.assertEqual(self.decide("Write", {"path": teste, "file_text": "@Disabled\nclass A {}"}), "ask")
+        self.assertEqual(self.decide("Edit", {"path": teste, "old_str": "@Test", "new_str": "@Ignore @Test"}),
+                         "ask")
+        manifesto = self.ws_feat / "package.json"
+        manifesto.write_text('{"dependencies": {"a": "1"}}\n')
+        self.assertEqual(self.decide("Edit", {"path": str(manifesto), "old_str": '"a": "1"',
+                                              "new_str": '"a": "1", "b": "1"'}), "ask")
+
+    def test_patch_segue_as_regras_de_caminho(self):
+        fora = self.projects / "outro-repo" / "x.md"
+        dentro = self.ws_feat / "n.txt"
+        self.assertEqual(self.patch(f"*** Add File: {dentro}", "+ok"), "segue")
+        self.assertEqual(self.patch(f"*** Add File: {dentro}", "+ok", f"*** Add File: {fora}", "+x"), "deny")
+        self.assertEqual(self.patch(f"*** Delete File: {fora}"), "deny")
+        self.assertEqual(self.patch("*** Add File: ../outro-repo/y", "+x"), "deny")
+
+    def test_patch_que_move_para_fora_do_workspace_e_negado(self):
+        origem = self.ws_feat / "m.txt"
+        origem.write_text("a\n")
+        destino = self.projects / "outro-repo" / "m.txt"
+        self.assertEqual(self.patch(f"*** Update File: {origem}", f"*** Move to: {destino}", "@@", "-a", "+b"),
+                         "deny")
+
+    def test_patch_detecta_marcador(self):
+        arquivo = self.ws_feat / "T.java"
+        arquivo.write_text("class T {\n  @Test void a() {}\n}\n")
+        self.assertEqual(self.patch(f"*** Update File: {arquivo}", "@@ class T {",
+                                    "+  @Disabled", "   @Test void a() {}"), "ask")
+        self.assertEqual(self.patch(f"*** Add File: {self.ws_feat / 'n.py'}", "+import x  # noqa"), "ask")
+
+    def test_patch_detecta_dependencia_nova_e_libera_troca_de_versao(self):
+        manifesto = self.ws_feat / "requirements.txt"
+        manifesto.write_text("flask==1\n")
+        self.assertEqual(self.patch(f"*** Update File: {manifesto}", "@@", "-flask==1", "+flask==2"), "segue")
+        self.assertEqual(self.patch(f"*** Update File: {manifesto}", "@@", " flask==1", "+requests==2"), "ask")
+        self.assertEqual(self.patch(f"*** Update File: {manifesto}", "@@", "+requests==2"), "ask")
+
+    def test_patch_que_move_arquivo_com_marcador_existente_segue(self):
+        origem = self.ws_feat / "old.py"
+        origem.write_text("import x  # noqa\ny = 1\n")
+        self.assertEqual(self.patch(f"*** Update File: {origem}", f"*** Move to: {self.ws_feat / 'new.py'}",
+                                    "@@", "-y = 1", "+y = 2"), "segue")
+
+    def test_escrita_que_o_hook_nao_entende_pede_confirmacao(self):
+        arquivo = self.ws_feat / "a.txt"
+        arquivo.write_text("a\n")
+        for tool_input in ("qualquer texto", {}, {"path": str(arquivo)}, None, ["x"],
+                           "*** Begin Patch\n*** Rename: x\n*** End Patch",
+                           f"*** Begin Patch\n*** Update File: {arquivo}\n@@\n-nao existe\n+b\n*** End Patch"):
+            with self.subTest(tool_input=tool_input):
+                self.assertEqual(self.decide("Edit", tool_input), "ask")
+
+    def test_configuracao_de_hooks_do_copilot_pede_confirmacao(self):
+        for rel in (".github/hooks/x.json", ".github/copilot/settings.json",
+                    ".github/copilot/settings.local.json"):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.write(self.hub / rel), "ask")
+                self.assertEqual(self.bash(f"echo x > {rel}"), "ask")
+                self.assertEqual(self.bash(f"python3 -c \"open('{rel}','w')\""), "ask")
+        self.assertEqual(self.write(self.hub / ".github" / "workflows" / "ci.yml"), "segue")
+
+    def test_estado_de_sessao_do_copilot_segue(self):
+        self.assertEqual(self.write(self.home / ".copilot" / "session-state" / "s" / "plan.md"), "segue")
+        self.assertEqual(self.write(self.home / ".copilot" / "settings.json"), "ask")
+
 if __name__ == "__main__":
     unittest.main()

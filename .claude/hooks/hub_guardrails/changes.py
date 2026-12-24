@@ -52,6 +52,8 @@ def check_sensitive_file(path):
 
 def file_versions(tool_input, path):
     """(arquivo antes, arquivo depois) inteiros, simulando a edição; None se não der para saber."""
+    if "previous_content" in tool_input:  # patch do Copilot, já simulado em copilot.py
+        return tool_input["previous_content"], tool_input.get("content") or ""
     try:
         if os.path.getsize(path) > MAX_EXISTING_FILE:
             return None

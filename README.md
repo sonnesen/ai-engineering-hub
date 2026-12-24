@@ -48,7 +48,7 @@ ai-engineering-hub/
 │   └── hooks/
 │       ├── guardrails.py     # hook: lê o evento e despacha para as regras
 │       └── hub_guardrails/   # regras por assunto (core, files, markers, changes, shell, git,
-│                             #   commit_secrets, commands, bash)
+│                             #   commit_secrets, commands, bash, copilot)
 ├── .github/workflows/ci.yml  # CI: roda scripts/test.sh em cada PR (actions fixadas por SHA)
 ├── .github/dependabot.yml    # atualiza os SHAs das actions
 ├── scripts/
@@ -72,6 +72,7 @@ ai-engineering-hub/
 │   └── handoff.md            # modelo para passar adiante uma tarefa interrompida
 ├── docs/
 │   ├── hub-maintenance.md    # como evoluir o próprio Hub (AGENTS.md §6, carregado sob demanda)
+│   ├── copilot-cli.md        # suporte ao GitHub Copilot CLI: diagnóstico e limitações
 │   ├── issue-flow.md         # fluxo de issues: nenhum código sem issue em In progress (AGENTS.md §3)
 │   └── failure-log.md        # falha observada -> defesa -> teste; roteiro de obsolescência
 ├── tests/                    # testes dos scripts, do hook e da documentação
@@ -161,7 +162,7 @@ Em um monorepo sem build na raiz, cada subpasta de 1º nível é detectada separ
   o agente segue a regra do `AGENTS.md` §2 e confirma com o usuário.
 - A saída é uma **sugestão**: o agente confirma no arquivo de build se ela parecer incoerente.
 
-## Guardrails automáticos (Claude Code)
+## Guardrails automáticos (Claude Code e Copilot CLI)
 
 Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/guardrails.py` (registrado em
 `.claude/settings.json`) verifica cada escrita de arquivo e cada comando Bash antes de rodar:
@@ -176,9 +177,9 @@ Com o agente aberto **na raiz do Hub**, o hook `PreToolUse` em `.claude/hooks/gu
 | Adicionar pacote: `npm`/`pnpm`/`bun install` ou `add <pacote>`, `yarn add`, `uv add`, `poetry add` (instalar o que já está no manifesto segue) | pede confirmação | §4 |
 | `scripts/run-sensors.sh` num workspace (ou módulo) cuja última execução atingiu o limite de 3 tentativas (`limite.tsv`), mesmo no allowlist; `--dry-run` segue | pede confirmação | §4 |
 | Escrita em arquivo do Hub com o Hub numa branch protegida | **negada** | §6 |
-| Escrita (Edit/Write ou via Bash) no próprio hook (`.claude/hooks/`) ou em `.claude/settings*.json` do Hub: a mudança vale na hora | pede confirmação | §4 |
+| Escrita (Edit/Write ou via Bash) no próprio hook (`.claude/hooks/`), em `.claude/settings*.json`, `.github/hooks/` ou `.github/copilot/settings*.json` do Hub: a mudança vale na hora | pede confirmação | §4 |
 | Escrita em outro repositório de `$LOCAL_REPOS_DIR` | **negada** | §1 |
-| Escrita em `~/.claude/` ou no scratchpad `/tmp/claude-*` | permitida | — |
+| Escrita em `~/.claude/`, `~/.copilot/session-state/` ou no scratchpad `/tmp/claude-*` | permitida | — |
 | Escrita em qualquer outro caminho | pede confirmação | §1 |
 | `git` que altera um repositório de `$LOCAL_REPOS_DIR` fora do Hub (via `-C`, `cd`, pasta atual, `--git-dir`/`--work-tree` ou `GIT_DIR`/`GIT_WORK_TREE`, inclusive com `export`/`env`) | **negada** | §1 |
 | Escrita via Bash nesses repositórios (`>`, `>>`, `tee`, `rm`, `mv`, `cp`, `ln`, `touch`, `mkdir`, `chmod`, `sed -i`, `perl -i`, `dd of=`, `curl -o`/`-O`, `wget`, `patch`, `npm`/`pnpm`/`yarn`/`bun version`, `npm`/`pnpm pkg set`) | **negada** | §1 |
@@ -237,10 +238,25 @@ Limitações:
   (pelos comandos da heurística acima; um script que reescreve o manifesto não é visto).
   Em `pyproject.toml`, `Pipfile` e `*.versions.toml`, a comparação usa `tomllib` (Python ≥ 3.11); com Python
   mais antigo, o Edit/Write desses arquivos não é verificado.
-- Vale só para o Claude Code aberto na raiz do Hub; outros agentes seguem apenas o `AGENTS.md`.
+- Vale para o Claude Code e o GitHub Copilot CLI abertos na raiz do Hub (ver abaixo); outros agentes seguem
+  apenas o `AGENTS.md`.
 - Se o hook falhar (ex.: sem `python3`), a ferramenta segue sem verificação: requer `python3` ≥ 3.9.
   O `scripts/doctor.sh` confere isso enviando ao hook um `git push --force` sintético, que deve ser negado.
 - Novas configurações em `.claude/` passam a valer ao reiniciar a sessão ou abrir `/hooks`.
+
+### GitHub Copilot CLI
+
+O Copilot CLI lê os hooks de `.claude/settings.json`, então usa o mesmo hook, sem configuração extra. Diferenças
+(detalhes e versão testada em `docs/copilot-cli.md`):
+
+- **Confie na pasta do Hub.** Sem isso o Copilot pula os hooks do repositório e **não há guardrails**. No modo
+  interativo, responda à pergunta de confiança; com `-p`, passe `--trust-folder`.
+- **`ask` sem ninguém para responder vira bloqueio** (`-p` e autopilot). No modo interativo ele abre o pedido
+  "Hook permission request".
+- **Timeout é falha aberta:** pela documentação do Copilot, se o hook passar do tempo limite (10 s), a ação
+  segue pelo fluxo normal de permissões.
+- A lista de scripts pré-aprovados do `settings.json` é do Claude Code; no Copilot, use as permissões dele.
+- Fora do suporte: Copilot cloud agent, extensões de IDE e Windows.
 
 ## Pré-requisitos
 
@@ -283,7 +299,7 @@ Para conferir os valores em uso: `scripts/prepare-workspace.sh --help`.
 ## Uso dos scripts
 
 ```bash
-# Confere os pré-requisitos (git, gh, python3, hook de guardrails, .env) — somente leitura
+# Confere os pré-requisitos (git, gh, python3, hook de guardrails, .env, Copilot CLI se houver) — somente leitura
 scripts/doctor.sh
 
 # Cria workspace isolado (worktree se o repo existir localmente; clone via gh caso contrário)

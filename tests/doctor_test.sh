@@ -121,3 +121,40 @@ test_opcao_invalida_sai_com_2() {
   doctor --xyz
   assert_eq 2 "$status"; assert_contains "$output" "Uso:"
 }
+
+test_sem_copilot_nao_ha_secao_dele() {
+  setup_hub
+  doctor
+  assert_eq 0 "$status" "$output"
+  [[ "$output" != *"Copilot"* ]] || fail "não deveria citar o Copilot: $output"
+}
+
+test_copilot_com_hub_confiavel_confere_o_hook() {
+  setup_hub; fake copilot 'exit 0'
+  mkdir -p "$TEST_TMP/.copilot"
+  printf '// gerenciado\n{"trustedFolders": ["%s"]}\n' "$HUB" > "$TEST_TMP/.copilot/config.json"
+  doctor
+  assert_eq 0 "$status" "$output"
+  assert_contains "$output" "hook entende as escritas do Copilot CLI"
+  assert_contains "$output" "Hub é pasta confiável"
+}
+
+test_copilot_sem_pasta_confiavel_avisa() {
+  setup_hub; fake copilot 'exit 0'
+  doctor
+  assert_eq 0 "$status" "$output"
+  assert_contains "$output" "não está nas pastas confiáveis"
+}
+
+test_copilot_com_hook_que_ignora_o_patch_e_erro() {
+  setup_hub; fake copilot 'exit 0'
+  # hook que só entende o formato do Claude: nega o push, mas deixa o patch passar
+  cat > "$HUB/.claude/hooks/guardrails.py" <<'PY'
+import sys
+if '"Bash"' in sys.stdin.read():
+    print('{"hookSpecificOutput": {"permissionDecision": "deny"}}')
+PY
+  doctor
+  assert_eq 1 "$status"
+  assert_contains "$output" "não negou uma escrita no formato do Copilot CLI"
+}

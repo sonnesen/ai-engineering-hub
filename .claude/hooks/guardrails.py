@@ -5,6 +5,9 @@ Lê o evento do Claude Code no stdin e, quando uma regra se aplica, devolve
 `hookSpecificOutput.permissionDecision` ("deny" ou "ask") com o motivo.
 Sem regra aplicável, não imprime nada e a ferramenta segue o fluxo normal.
 
+O GitHub Copilot CLI roda o mesmo hook (lê .claude/settings.json), com os mesmos nomes de ferramenta
+e outros argumentos nas escritas; copilot.py os traduz. Escrita não reconhecida pede confirmação.
+
 Regras:
   Escrita de arquivos (Edit/Write/MultiEdit/NotebookEdit) — AGENTS.md §1 e §6
     - dentro de workspace/                       -> segue; pede confirmação se acrescentar
@@ -13,9 +16,10 @@ Regras:
       ou se acrescentar dependência a um manifesto (pom, Gradle, package.json, pyproject, Pipfile,
       requirements); trocar a versão de uma dependência existente segue
     - dentro do Hub, fora de workspace/          -> nega se o Hub estiver na branch protegida
-    - .claude/hooks/ e .claude/settings*.json do Hub -> pede confirmação (o hook se protege)
+    - .claude/hooks/, .claude/settings*.json, .github/hooks/ e
+      .github/copilot/settings*.json do Hub      -> pede confirmação (o hook se protege)
     - outro repositório de $LOCAL_REPOS_DIR      -> nega
-    - ~/.claude/ e scratchpad /tmp/claude-*      -> segue
+    - ~/.claude/, ~/.copilot/session-state/ e scratchpad /tmp/claude-* -> segue
     - qualquer outro caminho                     -> pede confirmação
   Bash — AGENTS.md §4
     - git push --force / -f / +refspec / --mirror -> nega (--force-with-lease é permitido)
@@ -57,6 +61,7 @@ HUB_GUARDRAILS_AUDIT=0 desliga o registro (o scripts/doctor.sh usa no evento sin
 
 Organização: este arquivo só lê o evento e despacha; as regras ficam em hub_guardrails/:
   core.py            caminhos do Hub, $LOCAL_REPOS_DIR, branches protegidas, decide()/emit()/audit()
+  copilot.py         traduz as escritas do Copilot CLI (create, edit, apply_patch)
   files.py           roteamento da escrita de arquivos e proteção do próprio hook
   markers.py         marcadores que desligam sensores
   changes.py         CI, migrations, contratos e dependências novas
@@ -73,6 +78,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from hub_guardrails.bash import check_bash  # noqa: E402
+from hub_guardrails.copilot import file_inputs  # noqa: E402
 from hub_guardrails.core import emit  # noqa: E402
 from hub_guardrails.files import check_file_write  # noqa: E402
 
@@ -86,7 +92,8 @@ def main():
     tool_input = event.get("tool_input") or {}
     cwd = event.get("cwd") or os.getcwd()
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
-        check_file_write(tool_input, cwd)
+        for file_input in file_inputs(event.get("tool_input"), cwd):
+            check_file_write(file_input, cwd)
     elif tool == "Bash":
         check_bash(tool_input, cwd)
     emit(event)
